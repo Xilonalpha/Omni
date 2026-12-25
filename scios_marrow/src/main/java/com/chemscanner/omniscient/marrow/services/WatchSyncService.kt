@@ -20,13 +20,18 @@ class WatchSyncService @Inject constructor(
     private val ttsService: TextToSpeechService,
     private val masterVoice: MasterVoiceManager // FIXED: Changed Service to Manager
 ) {
-    private val database = FirebaseDatabase.getInstance().getReference("users/xilon")
+    private val database = runCatching {
+        FirebaseDatabase.getInstance().getReference("users/xilon")
+    }.onFailure {
+        Timber.w(it, "Watch sync unavailable: Firebase Realtime Database is not configured")
+    }.getOrNull()
 
     init {
         startListening()
     }
 
     private fun startListening() {
+        val database = database ?: return
         database.child("biometrics").addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 try {
@@ -45,7 +50,7 @@ class WatchSyncService @Inject constructor(
                     }
                 } catch (e: Exception) { Timber.e(e) }
             }
-            override fun onCancelled(p0: DatabaseError) {}
+            override fun onCancelled(p0: DatabaseError) { Timber.w("Watch sync cancelled: %s", p0.message) }
         })
 
         database.child("voiceCommand").addValueEventListener(object : ValueEventListener {
@@ -57,7 +62,7 @@ class WatchSyncService @Inject constructor(
                     masterVoice.processMasterVoice(commandText)
                 }
             }
-            override fun onCancelled(p0: DatabaseError) {}
+            override fun onCancelled(p0: DatabaseError) { Timber.w("Watch sync cancelled: %s", p0.message) }
         })
     }
 }

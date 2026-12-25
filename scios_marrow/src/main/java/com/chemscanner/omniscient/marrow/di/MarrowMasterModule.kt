@@ -12,7 +12,6 @@ import com.chemscanner.omniscient.marrow.services.GeminiVisionService
 import com.chemscanner.omniscient.marrow.services.GreenChemistryService
 import com.chemscanner.omniscient.marrow.services.NeuralImmunityService
 import com.chemscanner.omniscient.marrow.services.SovereignKeyVault
-import com.google.firebase.auth.FirebaseAuth
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -64,10 +63,6 @@ abstract class MarrowMasterModule {
         ): MainRepository {
             return MainRepository(context, chemicalRepository, scanHistoryDao, greenChemistryService, userRepository, geminiService, geminiVisionService)
         }
-
-        @Provides
-        @Singleton
-        fun provideUserRepository(firebaseAuth: FirebaseAuth): UserRepository = UserRepository(firebaseAuth)
 
         @Provides
         @Singleton

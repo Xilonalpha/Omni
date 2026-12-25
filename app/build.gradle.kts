@@ -6,13 +6,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
+    id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
     id("kotlin-parcelize")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Cloud features are optional. Never generate a fake Firebase project for CI.
+val hasFirebaseConfig = file("google-services.json").isFile
+if (hasFirebaseConfig) {
+    pluginManager.apply("com.google.gms.google-services")
+    pluginManager.apply("com.google.firebase.crashlytics")
+}
+
+val customDebugKeystore = rootProject.file("debug.keystore")
 val envProperties = Properties()
 val envFile = rootProject.file(".env")
 if (envFile.exists()) {
@@ -28,8 +36,8 @@ android {
     compileSdk = 35
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
+        if (customDebugKeystore.isFile) create("debugConfig") {
+            storeFile = customDebugKeystore
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -57,7 +65,8 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debugConfig")
+            // AGP generates its standard debug keystore for clean checkouts.
+            if (customDebugKeystore.isFile) signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
