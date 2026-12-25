@@ -5,9 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -47,7 +47,12 @@ fun QuizScreen(
             } else {
                 val currentQuestion = uiState.questions.getOrNull(uiState.currentQuestionIndex)
                 currentQuestion?.let { question ->
-                    Column(modifier = Modifier.padding(24.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp)
+                    ) {
                         Text("Question ${uiState.currentQuestionIndex + 1} / ${uiState.totalQuestions}", color = Color.Gray, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         Text(question.question, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -66,8 +71,8 @@ fun QuizScreen(
 
                         if (uiState.isAnswered) {
                             Spacer(Modifier.height(24.dp))
-                            Text(question.explanation, color = Color.Cyan, fontSize = 14.sp)
-                            Spacer(Modifier.weight(1f))
+                            Text(question.explanation, color = Color.Cyan, fontSize = 14.sp, lineHeight = 20.sp)
+                            Spacer(Modifier.height(24.dp))
                             Button(
                                 onClick = { viewModel.nextQuestion() },
                                 modifier = Modifier.fillMaxWidth().height(56.dp),

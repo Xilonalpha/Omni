@@ -2,10 +2,10 @@ package com.chemscanner.omniscient.marrow.services
 
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.repository.PharmaGenome
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -13,141 +13,169 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import timber.log.Timber
-import java.util.regex.Pattern
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * PHARMA GENOME SERVICE v3.0 (SOVEREIGN).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Zero-API Drug & Genome Correlation.
- * v3.0: TOTAL INDEPENDENCE. ELIMINATED GEMINI. Now powered by XNL.
+ * PHARMA GENOME SERVICE v4.0 (VALID OPEN TARGETS PLATFORM v4 GRAPHQL).
+ * Fixes broken `... on Drug` inline fragment on `hits` (must be inside `object { ... on Drug }`),
+ * uses safe GraphQL variables, removes fake "XNL_CALIBRATED" dosage & placeholder mechanism strings,
+ * and exposes real loading/error states.
  */
 @Singleton
 class PharmaGenomeService @Inject constructor(
     private val globalKnowledge: GlobalKnowledgeRepository,
     private val ttsService: TextToSpeechService,
-    private val neuralLattice: XilonNeuralLatticeService, // Nucleul Suveran
     private val genomicAsimilator: GenomicDataAsimilator
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
 
     private val openTargetsUrl = "https://api.platform.opentargets.org/api/v4/graphql"
 
-    fun analyzeDrug(drugName: String) {
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    suspend fun analyzeDrug(rawName: String) {
+        val drugName = rawName.trim()
         if (drugName.isBlank()) return
-        
-        scope.launch {
-            try {
-                globalKnowledge.logEvent("PHARMA_GENOME", "Analiză suverană pentru: $drugName", 4)
-                
-                // PASUL 1: Normalizare locală prin XNL
-                val normalizationPrompt = """
-                    [PHARMA_EXTRACT]
-                    INPUT: $drugName
-                    MISIUNE: Identifică denumirea generică oficială în engleză. 
-                    Răspunde DOAR cu numele, wrap-uit în <name> și </name>.
-                """.trimIndent()
-                
-                val rawResponse = neuralLattice.computeSovereignIntelligence(normalizationPrompt)
-                val normalizedName = extractNameFromTags(rawResponse) ?: drugName
-                
-                // PASUL 2: Căutare în Open Targets (Public API)
-                var result = fetchDrugData(normalizedName)
-                
-                // PASUL 3: Raportare și Corelație Exogenă
-                if (result != null) {
-                    globalKnowledge.updatePharmaGenome(result)
-                    
-                    val responseMsg = "Xilon, am asimilat arhitectura moleculară pentru ${result.drugName}."
-                    
-                    withContext(Dispatchers.Main) {
-                        ttsService.speak(responseMsg)
-                        globalKnowledge.logEvent("PHARMA_GENOME", "Sinteză confirmată local: ${result.drugName}.", 5)
-                    }
-                    
-                    correlateWithExoplanetaryBiology(result)
-                    
-                    result.targetGenes.firstOrNull()?.let { gene ->
-                        genomicAsimilator.fetchRealSequence(gene)
-                    }
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "PharmaGenome local failure")
-            }
-        }
-    }
 
-    private fun extractNameFromTags(input: String): String? {
-        val pattern = Pattern.compile("<name>(.*?)</name>", Pattern.CASE_INSENSITIVE)
-        val matcher = pattern.matcher(input)
-        return if (matcher.find()) matcher.group(1)?.trim() else null
-    }
-
-    private suspend fun correlateWithExoplanetaryBiology(drugData: PharmaGenome) {
-        val latestScan = globalKnowledge.latestPlanetaryScan.value
-        if (latestScan.isBlank()) return
-
-        val prompt = """
-            [ASTROBIOLOGY_CORRELATION]
-            DRUG: ${drugData.drugName}
-            GENES: ${drugData.targetGenes.joinToString(", ")}
-            PLANET_CONTEXT: $latestScan
-            MISIUNE: Evaluează impactul acestui compus asupra bio-semnăturilor detectate. 
-            Răspunde vizionar, în Română.
-        """.trimIndent()
+        _isLoading.value = true
+        _errorMessage.value = null
+        globalKnowledge.logEvent("PHARMA_GENOME", "Căutare Open Targets v4 pentru: $drugName", 3)
 
         try {
-            val correlation = neuralLattice.computeSovereignIntelligence(prompt)
-            withContext(Dispatchers.Main) {
-                ttsService.speak(correlation)
+            val result = fetchDrugData(drugName)
+            if (result != null) {
+                globalKnowledge.updatePharmaGenome(result)
+                globalKnowledge.logEvent(
+                    "PHARMA_GENOME",
+                    "Open Targets OK: ${result.drugName} (${result.targetGenes.size} gene țintă).",
+                    4
+                )
+                withContext(Dispatchers.Main) {
+                    ttsService.speak("Date Open Targets încărcate pentru ${result.drugName}.")
+                }
+                result.targetGenes.firstOrNull()?.let { gene ->
+                    runCatching { genomicAsimilator.fetchRealSequence(gene) }
+                }
+            } else {
+                _errorMessage.value = "Medicamentul \"$drugName\" nu a fost găsit în Open Targets Platform (încercați denumirea internațională în engleză, ex: Aspirin, Ibuprofen, Metformin) sau conexiunea lipsește."
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) {
+            Timber.e(e, "PharmaGenome Open Targets error")
+            _errorMessage.value = "Eroare Open Targets: ${e.message ?: "Verificați conexiunea la internet."}"
+        } finally {
+            _isLoading.value = false
+        }
     }
 
     private suspend fun fetchDrugData(name: String): PharmaGenome? = withContext(Dispatchers.IO) {
         val query = """
-            query {
-              search(queryString: "$name", entityNames: ["drug"], size: 1) {
+            query SearchDrug(${'$'}q: String!) {
+              search(queryString: ${'$'}q, entityNames: ["drug"], page: { index: 0, size: 1 }) {
                 hits {
+                  id
                   name
-                  ... on Drug {
-                    mechanismsOfAction { rows { targets { approvedSymbol } } }
-                    adverseEvents { count }
+                  object {
+                    ... on Drug {
+                      name
+                      drugType
+                      isApproved
+                      maximumClinicalTrialPhase
+                      mechanismsOfAction {
+                        rows {
+                          mechanismOfAction
+                          targets {
+                            approvedSymbol
+                          }
+                        }
+                      }
+                      adverseEvents {
+                        count
+                      }
+                    }
                   }
                 }
               }
             }
         """.trimIndent()
 
-        val body = JSONObject().put("query", query).toString()
-        val request = Request.Builder().url(openTargetsUrl).post(body.toRequestBody("application/json".toMediaType())).build()
+        val variables = JSONObject().put("q", name)
+        val payload = JSONObject()
+            .put("query", query)
+            .put("variables", variables)
+            .toString()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val json = JSONObject(response.body?.string() ?: "{}")
-                val hit = json.optJSONObject("data")?.optJSONObject("search")?.optJSONArray("hits")?.optJSONObject(0) ?: return@withContext null
-                
-                val targets = mutableListOf<String>()
-                val moa = hit.optJSONObject("mechanismsOfAction")?.optJSONArray("rows")
-                moa?.let { 
-                    for (i in 0 until it.length()) {
-                        val tArray = it.getJSONObject(i).optJSONArray("targets") ?: continue
-                        for (j in 0 until tArray.length()) targets.add(tArray.getJSONObject(j).getString("approvedSymbol"))
+        val request = Request.Builder()
+            .url(openTargetsUrl)
+            .header("User-Agent", "OmniSovereignLab/2.1")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Timber.w("Open Targets HTTP ${response.code}")
+                return@withContext null
+            }
+            val bodyStr = response.body?.string() ?: return@withContext null
+            val json = JSONObject(bodyStr)
+            val hit = json.optJSONObject("data")
+                ?.optJSONObject("search")
+                ?.optJSONArray("hits")
+                ?.optJSONObject(0)
+                ?: return@withContext null
+
+            val chemblId = hit.optString("id", "")
+            val drugObj = hit.optJSONObject("object") ?: return@withContext null
+            val officialName = drugObj.optString("name", hit.optString("name", name))
+            val drugType = drugObj.optString("drugType", "Unknown")
+            val isApproved = drugObj.optBoolean("isApproved", false)
+            val maxPhase = drugObj.optDouble("maximumClinicalTrialPhase", 0.0)
+            val adverseCount = drugObj.optJSONObject("adverseEvents")?.optInt("count", 0) ?: 0
+
+            val targets = mutableListOf<String>()
+            val mechanisms = mutableListOf<String>()
+            val moaRows = drugObj.optJSONObject("mechanismsOfAction")?.optJSONArray("rows")
+            if (moaRows != null) {
+                for (i in 0 until moaRows.length()) {
+                    val row = moaRows.optJSONObject(i) ?: continue
+                    val moaText = row.optString("mechanismOfAction", "").trim()
+                    if (moaText.isNotBlank()) mechanisms.add(moaText)
+                    val tArray = row.optJSONArray("targets") ?: continue
+                    for (j in 0 until tArray.length()) {
+                        val sym = tArray.optJSONObject(j)?.optString("approvedSymbol", "").orEmpty()
+                        if (sym.isNotBlank()) targets.add(sym)
                     }
                 }
-
-                return@withContext PharmaGenome(
-                    drugName = hit.optString("name", name),
-                    targetGenes = targets.distinct().take(10),
-                    toxicityRisk = (hit.optJSONObject("adverseEvents")?.optInt("count") ?: 0) / 5000f,
-                    precisionDosage = "XNL_CALIBRATED",
-                    interactions = listOf("Mechanism: Sovereign Target Analysis"),
-                    timestamp = System.currentTimeMillis()
-                )
             }
-        } catch (e: Exception) { null }
+
+            val clinicalStatus = buildString {
+                if (chemblId.isNotBlank()) append("$chemblId • ")
+                append(drugType)
+                append(" • ")
+                append(if (isApproved) "Aprobat clinic" else "Fază max. ${maxPhase.toInt()}")
+                append(" • FAERS: $adverseCount rapoarte")
+            }
+
+            // Normalized pharmacovigilance signal index (0..1) from real FDA FAERS count
+            val faersIndex = (adverseCount / 1000f).coerceIn(0f, 1f)
+
+            PharmaGenome(
+                drugName = officialName,
+                targetGenes = targets.distinct().take(12),
+                toxicityRisk = faersIndex,
+                precisionDosage = clinicalStatus,
+                interactions = mechanisms.distinct().ifEmpty { listOf("Fără mecanism de acțiune indexat în Open Targets") },
+                timestamp = System.currentTimeMillis()
+            )
+        }
     }
 }

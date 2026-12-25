@@ -69,8 +69,8 @@ fun MainDashboardScreen(
 
     val items = listOf(
         DashboardItem("STRATEGIC_COMMAND", "Command Center", "Control global sisteme căutare", Icons.Default.SettingsInputComponent, Color(0xFF00E5FF), "SISTEM"),
-        DashboardItem("PHANTOM_VPN", "Phantom Tunnel", "VPN Suveran RoNaQCI v7", Icons.Default.VpnLock, Color(0xFFFFD700), "SISTEM"),
-        DashboardItem("FORCE_SYNC", "Sincronizare Neurală", "Descarcă manual creierul local", Icons.Default.Sync, Color.Yellow, "SISTEM"),
+        DashboardItem("PHANTOM_VPN", "Phantom Tunnel", "VPN DoH TLS 1.3 & Scut Trackere", Icons.Default.VpnLock, Color(0xFFFFD700), "SISTEM"),
+        DashboardItem("GGUF_CATALOG", "Catalog Modele Locale GGUF", "Descarcă GGUF mic (preia toate comenzile)", Icons.Default.Memory, Color(0xFF00E676), "SISTEM"),
         DashboardItem("SOVEREIGN_MESH", "Sovereign Mesh Chat", "Comunicații fantomă criptate", Icons.Default.Shield, Color.Cyan, "SISTEM"),
         
         DashboardItem("SCAN", "Scanner Molecular", "Detecție compuși AI", Icons.Default.QrCodeScanner, Color(0xFF00E5FF), "CENTRALĂ DE CERCETARE"),
@@ -105,12 +105,12 @@ fun MainDashboardScreen(
         DashboardItem("PLANET_SCAN", "Planet Scanner", "Explorator planetar avansat", Icons.Default.BrightnessLow, Color(0xFF4DB6AC), "EXPEDIȚII ȘI SPAȚIU"),
         DashboardItem("WARP_DRIVE", "Warp Propulsion", "Viteză 3x Light", Icons.Default.FastForward, Color(0xFFBA68C8), "EXPEDIȚII ȘI SPAȚIU"),
         DashboardItem("VELOCITY", "Quantum Velocity", "Curse relativiste", Icons.Default.Speed, Color(0xFFFF1744), "EXPEDIȚII ȘI SPAȚIU"),
+        DashboardItem("OBSERVATORY_2026", "Observator 2026: Roman & LIGO", "Date reale NASA Roman, LIGO & Sateliți 2026", Icons.Default.SatelliteAlt, Color(0xFFFFD54F), "EXPEDIȚII ȘI SPAȚIU"),
         DashboardItem("VERA_RUBIN", "Vera Rubin Alert", "Deep Space Transients", Icons.Default.AutoGraph, Color(0xFFFFD600), "EXPEDIȚII ȘI SPAȚIU"),
         DashboardItem("VOYAGER", "Voyager Ghost Link", "Interstellar Telemetry", Icons.Default.SettingsInputAntenna, Color(0xFF00E5FF), "EXPEDIȚII ȘI SPAȚIU"),
         DashboardItem("STARLINK", "Starlink Laser Mesh", "SpaceX Mesh Sync", Icons.Default.Wifi, Color(0xFF00C853), "EXPEDIȚII ȘI SPAȚIU"),
 
         DashboardItem("MESH_CITY", "Mesh City", "Singularitate Urbană", Icons.Default.LocationCity, Color(0xFF00B0FF), "OPEN WORLD & KINETICS"),
-        DashboardItem("FOOTBALL_PRO", "Football Manager Pro", "Carieră FIFA Style", Icons.Default.SportsSoccer, Color(0xFF00E676), "OPEN WORLD & KINETICS"),
 
         DashboardItem("AR", "AR Viewer", "Modele 3D reale", Icons.Default.ViewInAr, Color(0xFF40C4FF), "FRONTIERE AVANSATE"),
         DashboardItem("NEURO", "NeuroPhys Link", "Interfață BCI", Icons.Default.Psychology, Color(0xFFFF5252), "FRONTIERE AVANSATE"),
@@ -267,9 +267,14 @@ fun SingularityMonitorPanel(status: String, neuralLoad: Float, bioSync: Float, i
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Memory, null, tint = accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { 
-                    Text("$status | $meshStatus", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1) 
-                }
+                Text(
+                    "$status | $meshStatus",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Spacer(Modifier.height(12.dp))
             
@@ -387,7 +392,7 @@ fun DashboardCard(item: DashboardItem, accent: Color, onClick: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(item.description, color = Color.Gray, fontSize = 11.sp, maxLines = 1)
+                Text(item.description, color = Color.Gray, fontSize = 11.sp, lineHeight = 15.sp)
             }
             Icon(Icons.Default.ChevronRight, null, tint = Color.DarkGray, modifier = Modifier.size(16.dp))
         }

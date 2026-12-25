@@ -32,9 +32,13 @@ class BiometricSecurityService @Inject constructor(
     private val autogenesisService: AutogenesisService
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
-        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-        .build())
+    private val detector by lazy {
+        FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .build()
+        )
+    }
 
     @ExperimentalGetImage
     fun analyzeImage(imageProxy: ImageProxy) {

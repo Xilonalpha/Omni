@@ -2,47 +2,50 @@ package com.chemscanner.omniscient.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
-import com.chemscanner.omniscient.marrow.services.*
 import com.chemscanner.omniscient.marrow.data.dao.DiscoveredPlanetDao
-import com.planetscanner.app.data.repository.AstroPhysicsRepository
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
+import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
+import com.chemscanner.omniscient.marrow.services.GeminiService
+import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.*
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 data class ColonyShip(
     val id: String,
     val name: String,
     val destination: String,
-    val status: String,
-    val progress: Float,
-    val distanceLy: Double = 0.0,
-    val earthTimeElapsed: Double = 0.0,
-    val probeTimeElapsed: Double = 0.0,
-    val energyRequiredExajoules: Double = 0.0,
-    val assignedMentor: String = "Sovereign AI",
-    val habitabilityAlert: String? = null
+    val sourceLabel: String,
+    val distanceLy: Double,
+    val earthTimeYears: Double,
+    val shipTimeYears: Double,
+    val lorentzGamma: Double,
+    val kineticEnergyEj: Double, // Exajoules for payload mass
+    val status: String
 )
 
 data class GalaxyUiState(
     val activeShips: List<ColonyShip> = emptyList(),
-    val totalColonists: Long = 0,
-    val isCoordinating: Boolean = false,
+    val selectedDestination: ColonyShip? = null,
+    val cruiseVelocityC: Float = 0.20f, // 0.05 c .. 0.90 c
+    val payloadMassTons: Float = 1000f, // 10 .. 10000 metric tons
     val isAnalyzingExpansion: Boolean = false,
-    val systemsConnectivity: Float = 0.0f,
-    val civilizationType: Double = 0.72, // Kardashev Scale
-    val technicalDirectives: List<String> = emptyList(),
-    val discoveryLog: List<String> = emptyList()
+    val missionDirective: String? = null,
+    val dataSourceNote: String = "Exoplanete descoperite local + catalog verificat NASA"
 )
 
 /**
- * GALACTIC MIGRATION ENGINE v19.0 (FINAL SOVEREIGN EDITION).
- * MISSION: Multi-source Data Fusion for Interstellar Expansion.
- * AUTHORITY: ARCHITECT XILON.
- * v19.0: Integrated Mentors, Resource Consumption, and Real NASA Habitability Cross-Reference.
+ * INTERSTELLAR RELATIVISTIC TRANSIT PLANNER (ex-Galaxy Migration Hub).
+ * Replaces fake 1.25M colonists & RA-used-as-lightyears with exact Special Relativity
+ * transit calculations (Lorentz gamma, Earth time vs Ship proper time, kinetic energy in EJ)
+ * over real NASA exoplanet distances from Room DB + verified nearest exoplanets.
  */
 @HiltViewModel
 class GalaxyMigrationViewModel @Inject constructor(
@@ -50,132 +53,143 @@ class GalaxyMigrationViewModel @Inject constructor(
     private val ttsService: TextToSpeechService,
     private val geminiService: GeminiService,
     private val notary: BlockchainNotaryService,
-    private val astroPhysics: AstroPhysicsRepository,
-    private val mentorCouncil: MentorCouncilService,
     private val planetDao: DiscoveredPlanetDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GalaxyUiState())
     val uiState: StateFlow<GalaxyUiState> = _uiState.asStateFlow()
 
+    private data class ExoTargetSeed(val name: String, val distanceLy: Double, val source: String)
+
+    // Verified NASA Exoplanet Archive nearest terrestrial/temperate targets
+    private val verifiedFallbackTargets = listOf(
+        ExoTargetSeed("Proxima Centauri b", 4.2465, "ESO / NASA Exoplanet Archive"),
+        ExoTargetSeed("Tau Ceti e", 11.91, "NASA Exoplanet Archive"),
+        ExoTargetSeed("TRAPPIST-1e", 40.66, "Spitzer / JWST / NASA"),
+        ExoTargetSeed("Kepler-186f", 582.0, "NASA Kepler Mission"),
+        ExoTargetSeed("Kepler-442b", 1206.0, "NASA Kepler Mission")
+    )
+
+    private var cachedSeeds: List<ExoTargetSeed> = verifiedFallbackTargets
+
     init {
-        startUniversalSync()
-        syncWithSovereignDiscoveries()
+        observeDiscoveredPlanets()
     }
 
-    private fun startUniversalSync() {
+    private fun observeDiscoveredPlanets() {
         viewModelScope.launch {
-            // Monitor Systems Connectivity
-            launch {
-                globalKnowledge.omegaState.collectLatest { omega ->
-                    _uiState.update { it.copy(systemsConnectivity = omega.realityIntegrity) }
-                }
-            }
-            // Engine Loop: Relativistic Progress & Resource Drain
-            while (true) {
-                updateRelativisticPhysics()
-                delay(4000)
-            }
-        }
-    }
-
-    private fun syncWithSovereignDiscoveries() {
-        viewModelScope.launch {
-            globalKnowledge.cosmicAlertHistory.collectLatest { alerts ->
-                val realPlanets = alerts.filter { it.type.contains("Planet", true) || it.ra > 0 }
-                if (realPlanets.isNotEmpty()) {
-                    val ships = realPlanets.map { planet ->
-                        // CROSS-REF: Căutăm datele de habitabilitate reale din DB
-                        val dbPlanet = planetDao.getByName(planet.objectId)
-                        val alert = if (dbPlanet != null && dbPlanet.oxygenLevel < 0.02f) "LOW_OXYGEN_WARNING" else null
-                        
-                        calculateMigrationPhysics(planet.objectId, planet.ra, alert)
-                    }
-                    _uiState.update { it.copy(
-                        activeShips = ships,
-                        totalColonists = ships.size * 1250000L
-                    ) }
-                }
-            }
-        }
-    }
-
-    private fun updateRelativisticPhysics() {
-        _uiState.update { state ->
-            val updatedShips = state.activeShips.map { ship ->
-                val physics = astroPhysics.calculateCurvature(1.1) // 1.1 Solar Masses avg
-                val timeFactor = 1.0 / (physics.timeDilationAtEdge.coerceAtLeast(0.0001))
-                val newProgress = (ship.progress + (0.002f * timeFactor.toFloat())).coerceAtMost(1.0f)
-
-                if (newProgress >= 1.0f && ship.status != "ARRIVED") {
-                    notarizeArrival(ship)
-                    ship.copy(progress = 1.0f, status = "ARRIVED")
+            planetDao.getDiscoveredPlanets().collectLatest { dbPlanets ->
+                val dbSeeds = dbPlanets
+                    .filter { it.distanceLy > 0.1f }
+                    .map { ExoTargetSeed(it.name, it.distanceLy.toDouble(), it.telescopeSource) }
+                cachedSeeds = (dbSeeds + verifiedFallbackTargets).distinctBy { it.name.lowercase() }
+                val note = if (dbSeeds.isNotEmpty()) {
+                    "${dbSeeds.size} exoplanete din baza ta locală + catalog verificat NASA"
                 } else {
-                    // RESOURCE DRAIN: Progresul consumă energie neurală reală
-                    globalKnowledge.adjustNeuralEnergy(-0.0005)
-                    ship.copy(progress = newProgress, status = "RELATIVISTIC_TRANSIT")
+                    "Catalog verificat NASA (scanează în Exo-Surveyor pentru ținte noi)"
                 }
+                rebuildTransits(note)
             }
-            state.copy(activeShips = updatedShips)
         }
     }
 
-    private fun calculateMigrationPhysics(name: String, distLy: Double, alert: String?): ColonyShip {
-        val velocity = 0.18 // 18% light speed (Alcubierre Initialized)
-        val lorentzFactor = 1.0 / sqrt(1.0 - velocity.pow(2.0))
-        val earthTime = distLy / velocity
-        val probeTime = earthTime / lorentzFactor
-        val energy = (8000.0 * (3e8).pow(2.0) * (lorentzFactor - 1)) / 1e18
-        
-        // MENTOR ALLOCATION
-        val mentor = mentorCouncil.getMentorByModule("Exo-Planet")?.name ?: "Sovereign AI"
-
-        return ColonyShip(
-            id = name, name = "Ark-$name", destination = name, status = "FTL_ENGAGED",
-            progress = 0.05f, distanceLy = distLy,
-            earthTimeElapsed = earthTime, probeTimeElapsed = probeTime,
-            energyRequiredExajoules = energy, assignedMentor = mentor,
-            habitabilityAlert = alert
-        )
+    fun updateCruiseVelocity(beta: Float) {
+        val clamped = beta.coerceIn(0.05f, 0.90f)
+        _uiState.update { it.copy(cruiseVelocityC = clamped) }
+        rebuildTransits(_uiState.value.dataSourceNote)
     }
 
-    private fun notarizeArrival(ship: ColonyShip) {
-        viewModelScope.launch {
-            val summary = "Colony Established at ${ship.destination}. Assigned Mentor: ${ship.assignedMentor}. Verified in Akasha."
-            val hash = notary.notarizeDiscovery("COLONY_MANIFEST", summary)
-            _uiState.update { it.copy(discoveryLog = (listOf(summary) + it.discoveryLog).take(8)) }
-            globalKnowledge.logEvent("GALAXY_HUB", "Expansion Complete: $hash", 5)
-            ttsService.speak("Xilon, sosire confirmată. Arca ${ship.name} a stabilit o colonie suverană.")
+    fun updatePayloadMass(tons: Float) {
+        val clamped = tons.coerceIn(10f, 10000f)
+        _uiState.update { it.copy(payloadMassTons = clamped) }
+        rebuildTransits(_uiState.value.dataSourceNote)
+    }
+
+    fun selectDestination(ship: ColonyShip) {
+        _uiState.update { it.copy(selectedDestination = ship) }
+    }
+
+    private fun rebuildTransits(sourceNote: String) {
+        val beta = _uiState.value.cruiseVelocityC.toDouble()
+        val massKg = _uiState.value.payloadMassTons.toDouble() * 1000.0
+        val c = 299792458.0
+        val gamma = 1.0 / sqrt(1.0 - beta.pow(2.0))
+        val kineticEnergyJ = (gamma - 1.0) * massKg * c.pow(2.0)
+        val kineticEnergyEj = kineticEnergyJ / 1e18 // 1 EJ = 10^18 J (humanity uses ~600 EJ/year)
+
+        val currentSelectedId = _uiState.value.selectedDestination?.id
+        val computed = cachedSeeds.map { seed ->
+            val earthYears = seed.distanceLy / beta
+            val shipYears = earthYears / gamma
+            ColonyShip(
+                id = seed.name,
+                name = seed.name,
+                destination = seed.name,
+                sourceLabel = seed.source,
+                distanceLy = seed.distanceLy,
+                earthTimeYears = earthYears,
+                shipTimeYears = shipYears,
+                lorentzGamma = gamma,
+                kineticEnergyEj = kineticEnergyEj,
+                status = "γ = ${"%.3f".format(gamma)} • ${"%.1f".format(shipYears)} ani bord"
+            )
         }
-    }
-
-    fun initiateCoordination() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isCoordinating = true) }
-            val consensus = mentorCouncil.getSupremeCouncilConsensus("Planifică expansiunea galactică.")
-            ttsService.speak("Sincronizez consensul consiliului pentru navigație.")
-            delay(2000)
-            _uiState.update { it.copy(isCoordinating = false) }
+        val selected = computed.find { it.id == currentSelectedId } ?: computed.firstOrNull()
+        _uiState.update {
+            it.copy(
+                activeShips = computed,
+                selectedDestination = selected,
+                dataSourceNote = sourceNote
+            )
         }
     }
 
     fun generateExpansionDirective() {
+        val target = _uiState.value.selectedDestination ?: return
+        val state = _uiState.value
         viewModelScope.launch {
-            val ship = _uiState.value.activeShips.firstOrNull() ?: return@launch
             _uiState.update { it.copy(isAnalyzingExpansion = true) }
-            
+
+            val worldYearsEnergy = target.kineticEnergyEj / 600.0
             val prompt = """
-                [DIRECTIVA_ARHITECT_XILON]
-                ARCĂ: ${ship.name} | MENTOR: ${ship.assignedMentor}
-                ȚINTĂ: ${ship.destination} | STATUS_BIO: ${ship.habitabilityAlert ?: "OPTIMAL"}
-                ENERGIE: ${ship.energyRequiredExajoules} EJ | DILATARE: ${ship.earthTimeElapsed - ship.probeTimeElapsed} ani.
-                
-                Generează o strategie de colonizare monumentală.
+                [FEZABILITATE MISIUNE INTERSTELARĂ RELATIVISTĂ]
+                Țintă reală: ${target.destination} (Sursă: ${target.sourceLabel})
+                Distanță reală: ${"%.2f".format(target.distanceLy)} ani-lumină
+                Viteză de croazieră: ${"%.2f".format(state.cruiseVelocityC)} c (γ = ${"%.4f".format(target.lorentzGamma)})
+                Masă sondă/navă: ${state.payloadMassTons.toInt()} tone metrice
+                Timp măsurat pe Pământ: ${"%.2f".format(target.earthTimeYears)} ani
+                Timp propriu la bord: ${"%.2f".format(target.shipTimeYears)} ani (economie dilatare: ${"%.2f".format(target.earthTimeYears - target.shipTimeYears)} ani)
+                Energie cinetică relativistă minimă (fără frânare): ${"%.2f".format(target.kineticEnergyEj)} EJ (~${"%.1f".format(worldYearsEnergy)} ani de consum energetic global al omenirii)
+
+                Explică riguros științific în limba română provocările inginerești reale (propulsie fuziune/laser-sail, scut împotriva prafului interstelar la ${"%.2f".format(state.cruiseVelocityC)}c, frânare la destinație și comunicații).
             """.trimIndent()
 
-            val directive = geminiService.generateContent(prompt, "ANA - GALACTIC ARCHITECT")
-            _uiState.update { it.copy(isAnalyzingExpansion = false, technicalDirectives = (listOf(directive) + it.technicalDirectives).take(5)) }
-            ttsService.speak("Directivă asimilată.")
+            try {
+                val report = geminiService.generateContent(prompt, "ANA - INGINER AEROSPAȚIAL")
+                val isError = report.startsWith("Eroare", ignoreCase = true) ||
+                    report.startsWith("Error", ignoreCase = true) ||
+                    report.contains("API Key", ignoreCase = true)
+                _uiState.update { it.copy(isAnalyzingExpansion = false, missionDirective = report) }
+                if (!isError) {
+                    notary.notarizeDiscovery(
+                        "INTERSTELLAR_PLAN",
+                        "Target:${target.destination}|Dist:${"%.2f".format(target.distanceLy)}ly|v:${"%.2f".format(state.cruiseVelocityC)}c"
+                    )
+                    globalKnowledge.logEvent("GALAXY_HUB", "Relativistic transit computed for ${target.destination} @ ${"%.2f".format(state.cruiseVelocityC)}c", 3)
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingExpansion = false,
+                        missionDirective = "Eroare analiză AI: ${e.message ?: "necunoscută"}"
+                    )
+                }
+            }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ttsService.stop()
     }
 }

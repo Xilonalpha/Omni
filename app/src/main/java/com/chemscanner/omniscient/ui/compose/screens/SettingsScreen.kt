@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.chemscanner.omniscient.ui.LocalGgufCatalogActivity
 import com.chemscanner.omniscient.ui.MainActivity
 import com.chemscanner.omniscient.ui.viewmodels.SettingsViewModel
 
@@ -30,7 +31,7 @@ import com.chemscanner.omniscient.ui.viewmodels.SettingsViewModel
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val viewModel: SettingsViewModel = hiltViewModel()
-    val context = LocalContext.current as Activity
+    val context = LocalContext.current
 
     var showLanguageMenu by remember { mutableStateOf(false) }
     var showAiKeyDialog by remember { mutableStateOf<String?>(null) }
@@ -73,10 +74,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                // --- MATRICEA AI (NEW SUPREME SECTION) ---
+                // --- MOTOR AI 100% GRATUIT (FĂRĂ CHEI API CU PLATĂ) ---
                 Text(
-                    "MATRICEA DE INTELIGENȚĂ", 
-                    color = Color.Magenta.copy(alpha = 0.6f), 
+                    "MOTOR AI 100% GRATUIT (FĂRĂ PLATĂ)", 
+                    color = Color.Cyan.copy(alpha = 0.8f), 
                     fontSize = 12.sp, 
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp
@@ -85,23 +86,25 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SettingsCard {
                     SettingsClickItem(
                         icon = Icons.Default.AutoAwesome,
-                        title = "Google Gemini Pool",
-                        value = "3 Keys Active",
-                        onClick = { showAiKeyDialog = "GEMINI" }
+                        title = "Pollinations + LLM7 Free",
+                        value = "Activ • 0 Lei",
+                        onClick = { showAiKeyDialog = "FREE_CLOUD" }
                     )
-                    Divider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
+                    SettingsClickItem(
+                        icon = Icons.Default.Science,
+                        title = "PubChem + Wikipedia + NASA",
+                        value = "Acces Deschis",
+                        onClick = { showAiKeyDialog = "FREE_DATA" }
+                    )
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
                     SettingsClickItem(
                         icon = Icons.Default.Memory,
-                        title = "OpenAI Matrix",
-                        value = "GPT-4o Ready",
-                        onClick = { showAiKeyDialog = "OPENAI" }
-                    )
-                    Divider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
-                    SettingsClickItem(
-                        icon = Icons.Default.Psychology,
-                        title = "Grok-X.AI Portal",
-                        value = "Grok-2 Ready",
-                        onClick = { showAiKeyDialog = "GROK" }
+                        title = "Catalog Modele Locale GGUF",
+                        value = "Descarcă / Activează",
+                        onClick = {
+                            context.startActivity(Intent(context, LocalGgufCatalogActivity::class.java))
+                        }
                     )
                 }
 
@@ -125,7 +128,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }
                     )
                     
-                    Divider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
 
                     SettingsClickItem(
                         icon = Icons.Default.Language,
@@ -151,7 +154,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onClick = { viewModel.exportDatabase() }
                     )
                     
-                    Divider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
 
                     SettingsClickItem(
                         icon = Icons.Default.CloudDownload,
@@ -173,7 +176,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     SettingsClickItem(
                         icon = Icons.Default.Info,
                         title = "Versiune Software",
-                        value = "v16.1-OMEGA",
+                        value = viewModel.getAppVersionName(),
                         onClick = {}
                     )
                 }
@@ -188,15 +191,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
             }
 
-            // DIALOG PENTRU INTRODUCERE CHEI
+            // DIALOG INFORMATIV MOTOR 100% GRATUIT (FĂRĂ CHEI PLĂTITE)
             if (showAiKeyDialog != null) {
-                AiKeyDialog(
-                    provider = showAiKeyDialog!!,
-                    onDismiss = { showAiKeyDialog = null },
-                    onSave = { key, index -> 
-                        viewModel.saveCustomKey(showAiKeyDialog!!, key, index)
-                        showAiKeyDialog = null
-                    }
+                FreeEngineInfoDialog(
+                    topic = showAiKeyDialog!!,
+                    onDismiss = { showAiKeyDialog = null }
                 )
             }
 
@@ -231,38 +230,23 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun AiKeyDialog(provider: String, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
-    var key1 by remember { mutableStateOf("") }
-    var key2 by remember { mutableStateOf("") }
-    var key3 by remember { mutableStateOf("") }
+fun FreeEngineInfoDialog(topic: String, onDismiss: () -> Unit) {
+    val (title, details) = when (topic) {
+        "FREE_CLOUD" -> "API-uri AI 100% Gratuite" to
+            "Toate modulele folosesc gratuit Pollinations AI și LLM7.io fără cheie API cu plată. Dacă activezi un model local GGUF din catalog, acesta va prelua automat toate comenzile."
+        else -> "Surse Științifice Deschise (0 Lei)" to
+            "Aplicația interoghează direct API-uri științifice publice reale: PubChem, Wikipedia, NASA Images/Exoplanet Archive, LIGO GWOSC/GraceDB și CelesTrak 2026."
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF0D1B1E),
-        title = { Text("Configurare $provider", color = Color.Cyan, fontWeight = FontWeight.Black) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (provider == "GEMINI") {
-                    OutlinedTextField(value = key1, onValueChange = { key1 = it }, label = { Text("Gemini Alpha Key") }, textStyle = LocalTextStyle.current.copy(color = Color.White))
-                    OutlinedTextField(value = key2, onValueChange = { key2 = it }, label = { Text("Gemini Beta Key") }, textStyle = LocalTextStyle.current.copy(color = Color.White))
-                    OutlinedTextField(value = key3, onValueChange = { key3 = it }, label = { Text("Gemini Gamma Key") }, textStyle = LocalTextStyle.current.copy(color = Color.White))
-                } else {
-                    OutlinedTextField(value = key1, onValueChange = { key1 = it }, label = { Text("$provider Master Key") }, textStyle = LocalTextStyle.current.copy(color = Color.White))
-                }
-                Text("Cheile sunt criptate local în nucleul Marrow.", fontSize = 10.sp, color = Color.Gray)
-            }
-        },
+        title = { Text(title, color = Color.Cyan, fontWeight = FontWeight.Black) },
+        text = { Text(details, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp) },
         confirmButton = {
-            TextButton(onClick = { 
-                if (provider == "GEMINI") {
-                    if (key1.isNotBlank()) onSave(key1, 1)
-                    if (key2.isNotBlank()) onSave(key2, 2)
-                    if (key3.isNotBlank()) onSave(key3, 3)
-                } else if (key1.isNotBlank()) {
-                    onSave(key1, 1)
-                }
-                onDismiss()
-            }) { Text("Sincronizează", color = Color.Cyan, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onDismiss) {
+                Text("Am înțeles", color = Color.Cyan, fontWeight = FontWeight.Bold)
+            }
         }
     )
 }

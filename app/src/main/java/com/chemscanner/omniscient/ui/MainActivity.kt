@@ -3,7 +3,6 @@ package com.chemscanner.omniscient.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -20,7 +19,7 @@ import com.chemscanner.omniscient.marrow.repository.MasterLockState
 import com.chemscanner.omniscient.marrow.repository.UserRepository
 import com.chemscanner.omniscient.marrow.services.MasterVoiceService
 import com.chemscanner.omniscient.marrow.services.ModelDownloaderService
-import com.chemscanner.omniscient.marrow.services.SovereignVpnService
+import com.chemscanner.omniscient.marrow.services.NeuralImmunityService
 import com.chemscanner.omniscient.marrow.services.RealSignalGateway
 import com.chemscanner.omniscient.ui.compose.screens.MainDashboardScreen
 import com.chemscanner.omniscient.ui.viewmodels.MainViewModel
@@ -48,12 +47,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        try {
+            realSignalGateway.startMonitoring()
+        } catch (e: Exception) {
+            Timber.e(e, "Marrow: RealSignalGateway start failed")
+        }
+
+        // Start NeuralImmunityService safely from foreground activity
+        try {
+            val immunityIntent = Intent(this, NeuralImmunityService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(immunityIntent)
+            } else {
+                startService(immunityIntent)
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Marrow: NeuralImmunityService start failed")
+        }
+
+        // Start MasterVoiceService if RECORD_AUDIO permission is already granted
+        val hasMic = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            restartMasterVoiceService()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try {
+            realSignalGateway.stopMonitoring()
+        } catch (e: Exception) {
+            Timber.e(e, "Marrow: RealSignalGateway stop failed")
+        }
+    }
+
+    private fun checkAndRequestPermissions() {
+        val permissionsToRequest = mutableListOf<String>()
+        
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
+        }
+        
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            try {
+                requestPermissionLauncher.launch(permissionsToRequest.toTypedArray())
+            } catch (e: Exception) {
+                Timber.e(e, "Marrow: Failed to launch permission request")
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        // PRIVACY SHIELD: Previne capturile de ecran și spionajul vizual
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-
         checkAndRequestPermissions()
 
         // MARROW SYNC: Asigurăm integritatea modelelor la pornire
@@ -100,55 +156,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        realSignalGateway.startMonitoring()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        realSignalGateway.stopMonitoring()
-    }
-
-    private fun checkAndRequestPermissions() {
-        val permissionsToRequest = mutableListOf<String>()
-        
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
-        }
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        if (permissionsToRequest.isNotEmpty()) {
-            requestPermissionLauncher.launch(permissionsToRequest.toTypedArray())
-        }
-    }
-
     private fun restartMasterVoiceService() {
-        val intent = Intent(this, MasterVoiceService::class.java)
-        stopService(intent)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
+        try {
+            val intent = Intent(this, MasterVoiceService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Marrow: Failed to start MasterVoiceService")
         }
     }
 
     private fun handleNavigation(itemId: String) {
         val intent = when (itemId) {
             "STRATEGIC_COMMAND" -> Intent(this, CommandCenterActivity::class.java)
-            "PHANTOM_VPN" -> {
-                activateSovereignVpn()
-                null
-            }
-            "FORCE_SYNC" -> {
-                modelDownloader.checkAndDownloadModels()
-                null
-            }
+            "PHANTOM_VPN" -> Intent(this, PhantomTunnelActivity::class.java)
+            "FORCE_SYNC" -> Intent(this, LocalGgufCatalogActivity::class.java)
+            "GGUF_CATALOG" -> Intent(this, LocalGgufCatalogActivity::class.java)
+            "OBSERVATORY_2026" -> Intent(this, Observatory2026Activity::class.java)
             "SOVEREIGN_MESH" -> Intent(this, SovereignMeshActivity::class.java)
             "SCAN" -> Intent(this, ScannerActivity::class.java)
             "SCAN_PLUS" -> Intent(this, ScannerPlusActivity::class.java)
@@ -172,8 +199,6 @@ class MainActivity : AppCompatActivity() {
             "WARP_DRIVE" -> Intent(this, WarpDriveActivity::class.java)
             "VELOCITY" -> Intent(this, HighVelocityLabActivity::class.java)
             "MESH_CITY" -> Intent(this, MeshCityActivity::class.java)
-            "FOOTBALL_PRO" -> Intent(this, FootballManagerActivity::class.java)
-            "QUANTUM_FOOTBALL" -> Intent(this, QuantumFootballActivity::class.java)
             "AR" -> Intent(this, ARActivity::class.java)
             "NEURO" -> Intent(this, NeuroPhysActivity::class.java)
             "ASTRO" -> Intent(this, AstroMechActivity::class.java)
@@ -206,38 +231,5 @@ class MainActivity : AppCompatActivity() {
             else -> null
         }
         intent?.let { startActivity(it) }
-    }
-
-    private fun activateSovereignVpn() {
-        // GHOST ACTIVATION: Folosim applicationContext pentru a fixa eroarea de Securitate UID
-        val vpnIntent = try {
-            VpnService.prepare(applicationContext)
-        } catch (e: Exception) {
-            Timber.e(e, "Marrow: VPN Preparation Error")
-            null
-        }
-
-        if (vpnIntent != null) {
-            startActivityForResult(vpnIntent, 102)
-        } else {
-            startSovereignVpnService()
-        }
-    }
-
-    private fun startSovereignVpnService() {
-        val intent = Intent(this, SovereignVpnService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 102 && resultCode == RESULT_OK) {
-            startSovereignVpnService()
-        }
     }
 }

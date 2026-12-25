@@ -1,9 +1,14 @@
 package com.chemscanner.omniscient.ui.compose.screens
 
-import android.graphics.Bitmap
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -30,13 +35,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chemscanner.omniscient.marrow.data.models.ChatMessage
+import com.chemscanner.omniscient.marrow.services.VoiceLoopState
 import com.chemscanner.omniscient.ui.viewmodels.AiAssistantViewModel
 import com.chemscanner.omniscient.ui.viewmodels.AiModel
 
@@ -62,6 +71,14 @@ fun AiAssistantScreen(
     var showIngredientsDialog by remember { mutableStateOf(false) }
     var showModelSelector by remember { mutableStateOf(false) }
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.startLiveS2SAfterPermission()
+        }
+    }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -72,6 +89,26 @@ fun AiAssistantScreen(
             val fileName = nameIndex?.let { i -> cursor.getString(i) } ?: "file"
             cursor?.close()
             viewModel.onFileSelected(it, fileName)
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let {
+            try {
+                val bitmap = if (Build.VERSION.SDK_INT < 28) {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Images.Media.getBitmap(context.contentResolver, it)
+                } else {
+                    val source = ImageDecoder.createSource(context.contentResolver, it)
+                    ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                }
+                viewModel.analyzeVisualEnvironment(bitmap)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -154,7 +191,11 @@ fun AiAssistantScreen(
 
                     if (uiState.isLiveS2SActive) {
                         item {
-                            S2SWaveVisualizer()
+                            S2SWaveVisualizer(
+                                voiceLoopState = uiState.voiceLoopState,
+                                partialTranscript = uiState.livePartialTranscript,
+                                errorMessage = uiState.voiceErrorMessage
+                            )
                         }
                     }
                 }
@@ -239,9 +280,22 @@ fun AiAssistantScreen(
                             TextField(
                                 value = userInput,
                                 onValueChange = { userInput = it },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("chat_input_field"),
                                 textStyle = TextStyle(color = Color.White, fontWeight = FontWeight.Medium),
-                                placeholder = { Text(if (uiState.isLiveS2SActive) "ANA te ascultă live..." else "Întreabă orice (fără limite)...", color = Color.Gray, fontSize = 14.sp) },
+                                placeholder = {
+                                    Text(
+                                        text = when {
+                                            !uiState.isLiveS2SActive -> "Vorbește sau scrie-i Anei orice..."
+                                            uiState.voiceLoopState == VoiceLoopState.SPEAKING -> "ANA vorbește..."
+                                            uiState.voiceLoopState == VoiceLoopState.THINKING -> "ANA gândește..."
+                                            else -> "ANA te ascultă live (vorbește liber)..."
+                                        },
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                },
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent,
@@ -252,27 +306,42 @@ fun AiAssistantScreen(
                                 enabled = !uiState.isLiveS2SActive
                             )
 
-                            // NEURAL LIVE LINK BUTTON (2026 S2S)
+                            // NEURAL LIVE LINK BUTTON (HANDS-FREE CONTINUOUS VOICE)
                             IconButton(
-                                onClick = { viewModel.toggleLiveS2S() },
+                                onClick = {
+                                    if (uiState.isLiveS2SActive) {
+                                        viewModel.toggleLiveS2S()
+                                    } else {
+                                        val hasMic = ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasMic) {
+                                            viewModel.toggleLiveS2S()
+                                        } else {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier
                                     .padding(end = 4.dp)
-                                    .size(36.dp)
+                                    .size(44.dp)
+                                    .testTag("live_voice_button")
                                     .background(if (uiState.isLiveS2SActive) Color(0xFFFFD700) else Color.White.copy(0.1f), CircleShape)
                                     .border(1.dp, if (uiState.isLiveS2SActive) Color.White else Color.Transparent, CircleShape)
                             ) {
                                 val s2sScale by animateFloatAsState(if (uiState.isLiveS2SActive) 1.2f else 1f, label = "s2s")
                                 Icon(
-                                    if (uiState.isLiveS2SActive) Icons.Default.Mic else Icons.Default.MicNone, 
-                                    null, 
+                                    if (uiState.isLiveS2SActive) Icons.Default.Mic else Icons.Default.MicNone,
+                                    contentDescription = if (uiState.isLiveS2SActive) "Oprește conversația vocală live" else "Pornește conversația vocală live cu ANA",
                                     tint = if (uiState.isLiveS2SActive) Color.Black else Color.White,
-                                    modifier = Modifier.size(18.dp).graphicsLayer(scaleX = s2sScale, scaleY = s2sScale)
+                                    modifier = Modifier.size(20.dp).graphicsLayer(scaleX = s2sScale, scaleY = s2sScale)
                                 )
                             }
 
                             Surface(
                                 modifier = Modifier
                                     .size(44.dp)
+                                    .testTag("send_message_button")
                                     .clip(CircleShape)
                                     .clickable(enabled = !uiState.isLiveS2SActive) {
                                         if (userInput.isNotBlank() || uiState.selectedFileUri != null) {
@@ -283,7 +352,7 @@ fun AiAssistantScreen(
                                 color = if (uiState.isLiveS2SActive) Color.Gray else Color.Cyan
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(20.dp), tint = Color.Black)
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Trimite mesaj", modifier = Modifier.size(20.dp), tint = Color.Black)
                                 }
                             }
                         }
@@ -308,14 +377,14 @@ fun AiAssistantScreen(
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    // NEW: Analiză Vizuală direct din scule
                     ListItem(
-                        headlineContent = { Text("Analiză Vizuală (Experimental)", color = Color.White) },
+                        headlineContent = { Text("Analizează o fotografie (Vision AI)", color = Color.White) },
                         leadingContent = { Icon(Icons.Default.CameraAlt, null, tint = Color.Cyan) },
-                        modifier = Modifier.clickable { 
+                        modifier = Modifier.clickable {
                             showToolsSheet = false
-                            // Aici am putea activa camera, momentan lăsăm link-ul către funcție
-                            viewModel.analyzeVisualEnvironment(Bitmap.createBitmap(224, 224, Bitmap.Config.ARGB_8888))
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
@@ -341,12 +410,12 @@ fun AiAssistantScreen(
                 containerColor = Color(0xFF050C0D)
             ) {
                 Column(modifier = Modifier.padding(24.dp)) {
-                    Text("SELECTARE MOTOR NEURAL", color = Color.Cyan, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                    Text("SELECTARE MOTOR AI GRATUIT", color = Color.Cyan, fontWeight = FontWeight.Black, fontSize = 14.sp)
                     Spacer(Modifier.height(20.dp))
                     AiModel.entries.forEach { model ->
                         val isSelected = uiState.selectedModel == model
                         ListItem(
-                            headlineContent = { Text(model.name, color = if(isSelected) Color.Cyan else Color.White, fontWeight = if(isSelected) FontWeight.Bold else FontWeight.Normal) },
+                            headlineContent = { Text(model.displayName, color = if(isSelected) Color.Cyan else Color.White, fontWeight = if(isSelected) FontWeight.Bold else FontWeight.Normal) },
                             leadingContent = { 
                                 Icon(
                                     if(model == AiModel.GEMMA_LOCAL) Icons.Default.Storage else Icons.Default.Cloud, 
@@ -378,26 +447,86 @@ fun AiAssistantScreen(
 }
 
 @Composable
-fun S2SWaveVisualizer() {
+fun S2SWaveVisualizer(
+    voiceLoopState: VoiceLoopState,
+    partialTranscript: String,
+    errorMessage: String?
+) {
     val infiniteTransition = rememberInfiniteTransition(label = "wave")
-    val waveScale by infiniteTransition.animateFloat(initialValue = 0.8f, targetValue = 1.2f, animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "wave")
-    
-    Box(modifier = Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxWidth(0.6f).height(40.dp)) {
+    val waveScale by infiniteTransition.animateFloat(
+        initialValue = 0.75f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "wave"
+    )
+
+    val waveColor = when (voiceLoopState) {
+        VoiceLoopState.LISTENING -> Color(0xFFFFD700)
+        VoiceLoopState.THINKING -> Color(0xFF00E5FF)
+        VoiceLoopState.SPEAKING -> Color(0xFF00E676)
+        VoiceLoopState.PERMISSION_REQUIRED, VoiceLoopState.UNAVAILABLE, VoiceLoopState.ERROR -> Color(0xFFFF5252)
+        VoiceLoopState.IDLE -> Color.Cyan
+    }
+
+    val statusLabel = when (voiceLoopState) {
+        VoiceLoopState.LISTENING -> "ANA TE ASCULTĂ LIVE • VORBEȘTE FĂRĂ SĂ ATINGI TELEFONUL"
+        VoiceLoopState.THINKING -> "ANA GÂNDEȘTE RĂSPUNSUL..."
+        VoiceLoopState.SPEAKING -> "ANA VORBEȘTE • VA REASCULTA AUTOMAT DUPĂ"
+        VoiceLoopState.PERMISSION_REQUIRED -> "PERMISIUNE MICROFON NECESARĂ"
+        VoiceLoopState.UNAVAILABLE -> "RECUNOAȘTERE VOCALĂ INDISPONIBILĂ"
+        VoiceLoopState.ERROR -> "RECONECTARE MICROFON..."
+        VoiceLoopState.IDLE -> "CONVERSAȚIE VOCALĂ PREGĂTITĂ"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .background(waveColor.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .border(1.dp, waveColor.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth(0.65f).height(34.dp)) {
             val centerY = size.height / 2
             val spacing = size.width / 10
             for (i in 0..10) {
                 val x = i * spacing
-                val height = (20f + (i * 2)) * waveScale
+                val height = (14f + (if (i % 2 == 0) 10f else 4f)) * waveScale
                 drawLine(
-                    color = Color(0xFFFFD700).copy(alpha = 0.6f),
+                    color = waveColor.copy(alpha = 0.75f),
                     start = Offset(x, centerY - height),
                     end = Offset(x, centerY + height),
-                    strokeWidth = 4f
+                    strokeWidth = 5f
                 )
             }
         }
-        Text("LEGĂTURĂ NEURALĂ ACTIVĂ", color = Color(0xFFFFD700), fontSize = 8.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomCenter))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = statusLabel,
+            color = waveColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center
+        )
+        if (partialTranscript.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "\"$partialTranscript\"",
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        if (!errorMessage.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = errorMessage,
+                color = Color(0xFFFF8A80),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -464,7 +593,7 @@ fun ContextChip(label: String, icon: ImageVector, onClick: () -> Unit) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ModernChatMessageItem(message: ChatMessage, onSpeak: () -> Unit) {
-    val isUser = message.role == "user"
+    val isUser = message.role.equals("user", ignoreCase = true)
     val alignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
     val clipboardManager = LocalClipboardManager.current
     

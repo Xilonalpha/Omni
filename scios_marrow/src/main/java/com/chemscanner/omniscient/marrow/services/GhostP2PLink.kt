@@ -34,15 +34,38 @@ class GhostP2PLink @Inject constructor(
 
     fun startGhostDiscovery() {
         globalKnowledge.updateWorldMeshStatus("Ghost Mesh Initializing...")
-        manager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() {
-                globalKnowledge.logEvent("GHOST_MESH", "Scanning for nearby Architects...", 4)
-                globalKnowledge.updateWorldMeshStatus("Mesh Active: Ghost Mode")
+        try {
+            val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, android.Manifest.permission.NEARBY_WIFI_DEVICES
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else {
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, android.Manifest.permission.ACCESS_FINE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             }
-            override fun onFailure(reason: Int) {
-                Timber.e("GhostMesh: Discovery failed ($reason)")
+
+            if (!hasPermission) {
+                Timber.d("GhostMesh: WiFi/Location permission not granted yet, skipping discovery")
+                globalKnowledge.updateWorldMeshStatus("Mesh: Standby")
+                return
             }
-        })
+
+            manager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    globalKnowledge.logEvent("GHOST_MESH", "Scanning for nearby Architects...", 4)
+                    globalKnowledge.updateWorldMeshStatus("Mesh Active: Ghost Mode")
+                }
+                override fun onFailure(reason: Int) {
+                    Timber.e("GhostMesh: Discovery failed ($reason)")
+                }
+            })
+        } catch (e: SecurityException) {
+            Timber.w(e, "GhostMesh: SecurityException during discoverPeers")
+            globalKnowledge.updateWorldMeshStatus("Mesh: Local Mode")
+        } catch (e: Exception) {
+            Timber.e(e, "GhostMesh: Unexpected error during discoverPeers")
+        }
     }
 
     /**

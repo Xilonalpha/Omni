@@ -2,18 +2,28 @@ package com.chemscanner.omniscient.ui.compose.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.opengl.GLSurfaceView
+import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -27,11 +37,10 @@ import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
-import com.google.ar.core.exceptions.*
-import java.util.concurrent.ArrayBlockingQueue
 import kotlinx.coroutines.delay
 import timber.log.Timber
 import java.nio.ByteBuffer
+import java.util.concurrent.ArrayBlockingQueue
 
 @Composable
 fun DemonstrationARScreen(
@@ -55,21 +64,36 @@ fun DemonstrationARScreen(
         }
     }
 
-    if (hasCameraPermission) {
-        ARCoreContainer(viewModel, onBack)
-    }
+    ARCoreContainer(viewModel = viewModel, hasCameraPermission = hasCameraPermission, onBack = onBack)
 }
 
 @Composable
-private fun ARCoreContainer(viewModel: ExperimentDetailsViewModel, onBack: () -> Unit) {
+private fun ARCoreContainer(
+    viewModel: ExperimentDetailsViewModel,
+    hasCameraPermission: Boolean,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val queuedSingleTaps = remember { ArrayBlockingQueue<MotionEvent>(16) }
-    var renderer: DemonstrationARRenderer? by remember { mutableStateOf(null) }
-    var session: Session? by remember { mutableStateOf(null) }
-    var glSurfaceView: GLSurfaceView? by remember { mutableStateOf(null) }
+    var renderer by remember { mutableStateOf<DemonstrationARRenderer?>(null) }
+    var session by remember { mutableStateOf<Session?>(null) }
+    var isRunning by remember { mutableStateOf(false) }
+
+    val choreographer = remember { Choreographer.getInstance() }
+    val frameCallback = remember {
+        object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isRunning) return
+                choreographer.postFrameCallback(this)
+                val localRenderer = renderer ?: return
+                queuedSingleTaps.poll()
+                localRenderer.renderFallback(frameTimeNanos)
+            }
+        }
+    }
 
     val gestureDetector = remember {
         GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -84,62 +108,27 @@ private fun ARCoreContainer(viewModel: ExperimentDetailsViewModel, onBack: () ->
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             factory = { ctx ->
-                GLSurfaceView(ctx).apply {
-                    preserveEGLContextOnPause = true
-                    setEGLContextClientVersion(3)
-                    setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-
+                SurfaceView(ctx).apply {
                     val newRenderer = DemonstrationARRenderer(ctx, this)
                     renderer = newRenderer
-                    glSurfaceView = this
-
-                    setRenderer(object : GLSurfaceView.Renderer {
-                        override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
-                            renderer?.onSurfaceCreated(holder.surface)
-                        }
-
-                        override fun onSurfaceChanged(gl: javax.microedition.khronos.opengles.GL10?, width: Int, height: Int) {
-                            renderer?.onSurfaceChanged(width, height)
-                        }
-
-                        override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
-                            val localSession = session ?: return
-                            val localRenderer = renderer ?: return
-
-                            try {
-                                val frame = localSession.update()
-                                
-                                queuedSingleTaps.poll()?.let { tap ->
-                                    if (frame.camera.trackingState == TrackingState.TRACKING) {
-                                        for (hit in frame.hitTest(tap)) {
-                                            val trackable = hit.trackable
-                                            if (trackable is Plane && trackable.isPoseInPolygon(hit.hitPose)) {
-                                                // Logica de plasare manuala daca este necesar
-                                                break
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                if (frame.camera.trackingState == TrackingState.TRACKING) {
-                                    localRenderer.render(frame)
-                                }
-                            } catch (e: Exception) {
-                                // Ignore frame update errors
-                            }
-                        }
-                    })
-                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                     setOnTouchListener { _, event -> gestureDetector.onTouchEvent(event) }
                 }
             },
             modifier = Modifier.fillMaxSize()
         )
+
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .padding(16.dp)
+                .align(Alignment.TopStart)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+        }
     }
 
     LaunchedEffect(uiState.arScenario, session) {
-        if (session == null) return@LaunchedEffect
-        
         for (command in uiState.arScenario) {
             val parts = command.split(": ")
             val action = parts[0]
@@ -147,31 +136,31 @@ private fun ARCoreContainer(viewModel: ExperimentDetailsViewModel, onBack: () ->
 
             when (action) {
                 "NARRATOR" -> {
-                    Toast.makeText(context, parameter, Toast.LENGTH_LONG).show()
+                    if (!parameter.isNullOrBlank()) {
+                        Toast.makeText(context, parameter, Toast.LENGTH_LONG).show()
+                    }
                     delay(3000)
                 }
                 "SHOW_MODEL" -> {
                     val modelName = parameter ?: "water"
+                    val activeSession = session
                     renderer?.let { r ->
-                        val frame = session?.update()
-                        if (frame?.camera?.trackingState == TrackingState.TRACKING) {
-                            // Find a plane to attach the model
-                            val planes = session?.getAllTrackables(Plane::class.java)
-                            val plane = planes?.find { it.trackingState == TrackingState.TRACKING }
-                            if (plane != null) {
-                                val anchor = session?.createAnchor(plane.centerPose)
+                        try {
+                            val frame = activeSession?.update()
+                            if (frame?.camera?.trackingState == TrackingState.TRACKING) {
+                                val planes = activeSession.getAllTrackables(Plane::class.java)
+                                val plane = planes.find { it.trackingState == TrackingState.TRACKING }
+                                val anchor = plane?.let { activeSession.createAnchor(it.centerPose) }
                                 if (anchor != null) {
-                                    try {
-                                        val modelPath = "models/$modelName.glb"
-                                        val buffer = context.assets.open(modelPath).use { it.readBytes() }
-                                        val byteBuffer = ByteBuffer.allocateDirect(buffer.size).put(buffer)
-                                        byteBuffer.flip()
-                                        r.addModel(anchor, modelName, byteBuffer)
-                                    } catch (e: Exception) {
-                                        Timber.e(e, "Error loading model $modelName")
-                                    }
+                                    val modelPath = "models/$modelName.glb"
+                                    val buffer = context.assets.open(modelPath).use { it.readBytes() }
+                                    val byteBuffer = ByteBuffer.allocateDirect(buffer.size).put(buffer)
+                                    byteBuffer.flip()
+                                    r.addModel(anchor, modelName, byteBuffer)
                                 }
                             }
+                        } catch (e: Exception) {
+                            Timber.w(e, "Model $modelName unavailable in assets, continuing safely")
                         }
                         r.showModel(modelName)
                     }
@@ -185,42 +174,52 @@ private fun ARCoreContainer(viewModel: ExperimentDetailsViewModel, onBack: () ->
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, hasCameraPermission) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    if (session == null) {
+                    isRunning = true
+                    if (hasCameraPermission && session == null) {
                         try {
-                            // Deep Error Trapping for unsupported devices
-                            session = Session(context)
-                        } catch (e: Throwable) {
-                            Timber.e(e, "AR Session creation failed in DemonstrationAR")
-                            Toast.makeText(context, "AR Mode is not supported on this device's hardware.", Toast.LENGTH_LONG).show()
-                            onBack() // Graceful exit back to details
+                            val availability = ArCoreApk.getInstance().checkAvailability(context)
+                            if (availability.isSupported) {
+                                session = Session(context)
+                            }
+                        } catch (t: Throwable) {
+                            Timber.w(t, "ARCore unavailable in DemonstrationAR, using 3D fallback")
+                            session = null
                         }
                     }
                     try {
                         session?.resume()
-                    } catch (e: Exception) {
+                    } catch (_: Throwable) {
                         session = null
-                        onBack()
                     }
-                    glSurfaceView?.onResume()
+                    choreographer.postFrameCallback(frameCallback)
                 }
                 Lifecycle.Event.ON_PAUSE -> {
-                    glSurfaceView?.onPause()
-                    session?.pause()
-                }
-                Lifecycle.Event.ON_DESTROY -> {
-                    session?.close()
-                    session = null
+                    isRunning = false
+                    choreographer.removeFrameCallback(frameCallback)
+                    try {
+                        session?.pause()
+                    } catch (_: Throwable) {
+                    }
                 }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            isRunning = false
+            choreographer.removeFrameCallback(frameCallback)
             lifecycleOwner.lifecycle.removeObserver(observer)
+            renderer?.destroy()
+            renderer = null
+            try {
+                session?.close()
+            } catch (_: Throwable) {
+            }
+            session = null
         }
     }
 }

@@ -113,15 +113,6 @@ interface BlockchainDao {
 }
 
 @Dao
-interface MatchResultDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(match: MatchResultEntity)
-
-    @Query("SELECT * FROM match_results ORDER BY timestamp DESC")
-    fun getMatchHistory(): Flow<List<MatchResultEntity>>
-}
-
-@Dao
 interface DiscoveredPlanetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(planet: DiscoveredPlanetEntity)
@@ -172,35 +163,4 @@ interface GenomicOrganismDao {
     suspend fun delete(organism: GenomicOrganismEntity)
 }
 
-@Dao
-interface FootballDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertLeagues(leagues: List<League>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertTeams(teams: List<Team>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertPlayers(players: List<FootballPlayer>)
-
-    @Query("SELECT * FROM football_leagues")
-    fun getAllLeagues(): Flow<List<League>>
-
-    @Query("SELECT * FROM football_teams")
-    fun getAllTeams(): Flow<List<Team>>
-
-    @Query("SELECT * FROM football_players WHERE teamId = :teamId")
-    fun getPlayersByTeam(teamId: String): Flow<List<FootballPlayer>>
-
-    @Query("UPDATE football_players SET teamId = :toTeamId WHERE id = :playerId")
-    suspend fun updatePlayerTeam(playerId: String, toTeamId: String)
-
-    @Update
-    suspend fun updatePlayer(player: FootballPlayer)
-
-    @Update
-    suspend fun updateTeam(team: Team)
-
-    @Query("SELECT * FROM football_teams WHERE id = :teamId LIMIT 1")
-    suspend fun getTeamById(teamId: String): Team?
-}

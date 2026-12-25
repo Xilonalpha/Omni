@@ -43,11 +43,18 @@ fun OmniscientNavHost() {
     val navController = rememberNavController()
     val aiViewModel: AiAssistantViewModel = hiltViewModel()
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? android.app.Activity
+
     NavHost(navController = navController, startDestination = "assistant") {
         composable("assistant") {
             AiAssistantScreen(
                 viewModel = aiViewModel,
-                onBack = { navController.popBackStack() },
+                onBack = {
+                    if (!navController.popBackStack()) {
+                        activity?.finish()
+                    }
+                },
                 onNavigateToHealthProfile = { navController.navigate("health_profile") },
                 onNavigateToProductScanner = { navController.navigate("product_scanner") },
                 onNavigateToExperiments = { navController.navigate("experiment_list") },
@@ -61,8 +68,9 @@ fun OmniscientNavHost() {
         }
         composable("product_scanner") {
             ProductScannerScreen(
-                onBarcodeScanned = {
-                    // Handle barcode scan result
+                onBarcodeScanned = { barcode ->
+                    aiViewModel.sendMessage("Am scanat codul de bare: $barcode. Analizează ce informații despre produs sau compoziție poți oferi.")
+                    navController.popBackStack()
                 },
                 onTextRecognized = { text ->
                     aiViewModel.analyzeIngredients(text)

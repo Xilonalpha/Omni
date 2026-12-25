@@ -1,6 +1,5 @@
 package com.chemscanner.omniscient.marrow.services
 
-import com.chemscanner.omniscient.marrow.repository.FootballRepository // FIXED
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository // FIXED
 import com.chemscanner.omniscient.marrow.repository.TemporalState // FIXED
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +14,6 @@ import kotlin.math.abs
 @Singleton
 class RealityEvolutionEngine @Inject constructor(
     private val globalKnowledge: GlobalKnowledgeRepository,
-    private val footballRepository: FootballRepository,
     private val ttsService: TextToSpeechService
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

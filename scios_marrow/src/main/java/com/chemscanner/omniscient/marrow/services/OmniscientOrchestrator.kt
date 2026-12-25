@@ -3,7 +3,6 @@ package com.chemscanner.omniscient.marrow.services
 import android.content.Context
 import android.content.Intent
 import com.chemscanner.omniscient.marrow.data.dao.DiscoveredPlanetDao
-import com.chemscanner.omniscient.marrow.data.dao.MatchResultDao
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.repository.MasterLockState
 import com.chemscanner.omniscient.marrow.repository.SystemEvent
@@ -41,8 +40,7 @@ class OmniscientOrchestrator @Inject constructor(
     private val ghostP2PLink: GhostP2PLink,
     private val shadowMesh: ShadowMeshService,
     private val masterVoice: MasterVoiceManager,
-    private val planetDao: DiscoveredPlanetDao,
-    private val matchResultDao: MatchResultDao
+    private val planetDao: DiscoveredPlanetDao
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var isSystemInitialized = false

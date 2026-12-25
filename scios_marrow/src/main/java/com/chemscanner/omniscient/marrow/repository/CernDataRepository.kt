@@ -70,15 +70,15 @@ class CernDataRepository @Inject constructor(
         }
     }
 
-    // Used only when the live CERN endpoint is unreachable or its schema doesn't match what we
-    // expect. isSimulated = true so callers/UI must surface this as an estimate, never as live data.
+    // When CERN Vistars is unreachable or its schema changes, never fabricate fake beam energy
+    // or fill numbers — report offline / unavailable status honestly.
     private fun getFallbackStatus(): LhcStatus {
         return LhcStatus(
-            isOperational = true,
-            beamEnergyTev = 6.8f,
-            statusMessage = "LHC: Stable Beams (SIMULATED - live uplink unavailable)",
-            luminosity = 1.8e34,
-            fillNumber = 9842,
+            isOperational = false,
+            beamEnergyTev = 0.0f,
+            statusMessage = "CERN Vistars offline (nu există telemetrie live disponibilă)",
+            luminosity = 0.0,
+            fillNumber = 0,
             isSimulated = true
         )
     }

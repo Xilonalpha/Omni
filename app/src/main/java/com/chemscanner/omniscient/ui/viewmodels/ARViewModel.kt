@@ -1,31 +1,45 @@
 package com.chemscanner.omniscient.ui.viewmodels
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
+import com.chemscanner.omniscient.marrow.services.BioOpticalScanner
+import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
 import com.chemscanner.omniscient.ui.ar.ARMode
 import com.chemscanner.omniscient.ui.ar.InteractionMode
-import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.ui.ar.ObjectRenderer
-import kotlinx.coroutines.launch
-import javax.inject.Inject
-import dagger.hilt.android.lifecycle.HiltViewModel
-import timber.log.Timber
 import com.google.ar.core.Anchor
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import javax.inject.Inject
 
-/**
- * AR VIEW MODEL v2.6 (STABILIZED CORE).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Bridging UI events with 3D Rendering and Blockchain Notarization.
- * v2.6: Corrected spectral color reference to align with repository sync.
- */
+data class ARTelemetryState(
+    val deviceAzimuthDeg: Float = 0f,
+    val devicePitchDeg: Float = 0f,
+    val isScanning: Boolean = false,
+    val lastSpectralAnalysis: String? = null,
+    val lastNotaryHash: String? = null,
+    val statusMessage: String? = null
+)
+
 @HiltViewModel
 class ARViewModel @Inject constructor(
     private val blockchainNotary: BlockchainNotaryService,
-    private val globalKnowledge: GlobalKnowledgeRepository
+    private val globalKnowledge: GlobalKnowledgeRepository,
+    private val bioOpticalScanner: BioOpticalScanner
 ) : ViewModel() {
 
     private val _currentMode = MutableLiveData(ARMode.STRUCTURE)
@@ -33,30 +47,38 @@ class ARViewModel @Inject constructor(
 
     private val _interactionMode = MutableLiveData(InteractionMode.ROTATE)
     val interactionMode: LiveData<InteractionMode> = _interactionMode
-    
-    // ACTIVARE: Referință către motorul grafic (gestionată de Activity dar controlată de VM)
+
+    private val _telemetry = MutableStateFlow(ARTelemetryState())
+    val telemetry: StateFlow<ARTelemetryState> = _telemetry.asStateFlow()
+
     private var objectRenderer: ObjectRenderer? = null
 
     init {
         observeSpectralSync()
     }
 
-    /**
-     * ACTIVARE updateXilonAura: Sincronizăm aura 3D cu datele spectrale reale.
-     */
     private fun observeSpectralSync() {
         viewModelScope.launch {
             globalKnowledge.spectralHexColor.collect { hex ->
-                // Exemplu: Conversie hex în FloatArray (RGBA) și actualizare Renderer
-                val r = 0f; val g = 1f; val b = 0.5f // Placeholder logic pentru aura
-                objectRenderer?.updateXilonAura(floatArrayOf(r, g, b, 1.0f))
+                try {
+                    val parsed = Color.parseColor(hex)
+                    val r = Color.red(parsed) / 255f
+                    val g = Color.green(parsed) / 255f
+                    val b = Color.blue(parsed) / 255f
+                    objectRenderer?.updateXilonAura(floatArrayOf(r, g, b, 1.0f))
+                } catch (e: Exception) {
+                    Timber.v(e, "ARViewModel: invalid hex color $hex")
+                }
             }
         }
     }
 
     fun attachRenderer(renderer: ObjectRenderer) {
         this.objectRenderer = renderer
-        Timber.d("AR_CORE: ObjectRenderer linked to ViewModel.")
+    }
+
+    fun updateDeviceOrientation(azimuthDeg: Float, pitchDeg: Float) {
+        _telemetry.update { it.copy(deviceAzimuthDeg = azimuthDeg, devicePitchDeg = pitchDeg) }
     }
 
     fun setARMode(mode: ARMode) {
@@ -66,28 +88,63 @@ class ARViewModel @Inject constructor(
 
     fun setInteractionMode(mode: InteractionMode) {
         _interactionMode.value = mode
-        Timber.d("AR_CORE: Interaction mode updated to $mode")
     }
 
-    /**
-     * ACTIVARE onRotate: Transmitem inputul de gesturi către motorul 3D.
-     */
     fun handleRotation(anchor: Anchor, delta: Float) {
         objectRenderer?.onRotate(anchor, delta)
     }
 
+    fun analyzeRealCameraFrame(bitmap: Bitmap) {
+        viewModelScope.launch {
+            _telemetry.update { it.copy(isScanning = true, statusMessage = "Analiză spectrală pe captura reală...") }
+            try {
+                val result = bioOpticalScanner.analyzeSpectrum(bitmap)
+                _telemetry.update {
+                    it.copy(
+                        isScanning = false,
+                        lastSpectralAnalysis = result,
+                        statusMessage = "Analiză spectrală completă (${bitmap.width}×${bitmap.height}px)"
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "ARViewModel: Spectral scan error")
+                _telemetry.update {
+                    it.copy(isScanning = false, statusMessage = "Eroare analiză spectrală: ${e.message}")
+                }
+            }
+        }
+    }
+
     fun captureARScreenshot(bitmap: Bitmap) {
-        Timber.d("AR_CORE: Capturing neural AR snapshot. Dimensions: ${bitmap.width}x${bitmap.height}")
         viewModelScope.launch {
             val timestamp = System.currentTimeMillis()
             val mode = _currentMode.value ?: ARMode.STRUCTURE
-            val metadata = "AR_SNAPSHOT | Time: $timestamp | Mode: $mode | Res: ${bitmap.width}x${bitmap.height}"
             try {
+                val imageDigest = withContext(Dispatchers.Default) {
+                    val stream = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 90, stream)
+                    val bytes = stream.toByteArray()
+                    MessageDigest.getInstance("SHA-256")
+                        .digest(bytes)
+                        .joinToString("") { "%02x".format(it) }
+                }
+                val metadata = "AR_CAPTURE | Time=$timestamp | Mode=$mode | Res=${bitmap.width}x${bitmap.height} | FrameSHA256=$imageDigest"
                 val txHash = blockchainNotary.notarizeDiscovery("AKASHA_AR_CAPTURE", metadata)
-                globalKnowledge.logEvent("AR_CORE", "Snapshot notarized in Akasha Ledger: ${txHash.take(12)}...", 5)
+                globalKnowledge.logEvent("AR_CORE", "Real frame notarized (SHA-256: ${txHash.take(12)}...)", 4)
+                _telemetry.update {
+                    it.copy(
+                        lastNotaryHash = txHash,
+                        statusMessage = "Cadru real notarizat local SHA-256: ${txHash.take(16)}..."
+                    )
+                }
             } catch (e: Exception) {
                 Timber.e(e, "AR Notarization Failure")
+                _telemetry.update { it.copy(statusMessage = "Eroare notarizare: ${e.message}") }
             }
         }
+    }
+
+    fun clearAnalysis() {
+        _telemetry.update { it.copy(lastSpectralAnalysis = null) }
     }
 }

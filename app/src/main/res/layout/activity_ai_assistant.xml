@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="About Omniscient Scanner"
+            android:text="About OmniSovereign Lab"
             android:textAppearance="@style/TextAppearance.AppCompat.Large" />
 
         <TextView
@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Omniscient Scanner helps you identify chemical structures from images. You can either take a new photo or select one from your gallery. The app will then analyze the image and provide you with the chemical name and formula."
+            android:text="OmniSovereign Lab helps you identify chemical structures from images. You can either take a new photo or select one from your gallery. The app will then analyze the image and provide you with the chemical name and formula."
             android:textAppearance="@style/TextAppearance.AppCompat.Body1" />
 
         <TextView

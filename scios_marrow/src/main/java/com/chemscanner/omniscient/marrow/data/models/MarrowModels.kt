@@ -3,10 +3,7 @@ package com.chemscanner.omniscient.marrow.data.models
 import android.os.Parcelable
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import androidx.room.Embedded
-import androidx.room.Ignore
 import kotlinx.parcelize.Parcelize
-import kotlinx.parcelize.IgnoredOnParcel
 
 /**
  * SOVEREIGN MODELS HUB v4.3.
@@ -100,18 +97,6 @@ data class DiscoveredPlanetEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "match_results")
-data class MatchResultEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val teamHomeId: String = "HOME",
-    val teamAwayId: String = "AWAY",
-    val scoreHome: Int = 0,
-    val scoreAway: Int = 0,
-    val userScore: Int = 0,
-    val opponentScore: Int = 0,
-    val timestamp: Long = System.currentTimeMillis()
-)
-
 @Entity(tableName = "chemical_properties")
 data class ChemicalProperty(
     @PrimaryKey val propertyName: String,
@@ -186,80 +171,4 @@ data class QuizQuestion(
     val explanation: String
 ) : Parcelable
 
-@Parcelize
-@Entity(tableName = "football_leagues")
-data class League(
-    @PrimaryKey val id: String, 
-    val name: String, 
-    val country: String
-) : Parcelable
 
-@Parcelize
-@Entity(tableName = "football_teams")
-data class Team(
-    @PrimaryKey val id: String,
-    val name: String,
-    val leagueId: String,
-    val primaryColor: Long,
-    val secondaryColor: Long,
-    val budget: Long = 50_000_000L,
-    val prestige: Int = 50,
-    @Ignore var players: List<FootballPlayer> = emptyList()
-) : Parcelable {
-    constructor(id: String, name: String, leagueId: String, primaryColor: Long, secondaryColor: Long, budget: Long, prestige: Int) : 
-        this(id, name, leagueId, primaryColor, secondaryColor, budget, prestige, emptyList())
-}
-
-@Parcelize
-@Entity(tableName = "football_players")
-data class FootballPlayer(
-    @PrimaryKey val id: String,
-    val name: String,
-    val role: PlayerRole,
-    @Embedded val stats: PlayerStats,
-    val marketValue: Long,
-    val teamId: String,
-    val experience: Int = 0,
-    val level: Int = 1,
-    val potential: Int = 85,
-    val age: Int = 22,
-    val isStartingXI: Boolean = true
-) : Parcelable {
-    @Ignore @IgnoredOnParcel var isSelected: Boolean = false
-}
-
-@Parcelize
-data class PlayerStats(
-    val speed: Float,
-    val shooting: Float,
-    val passing: Float,
-    val dribbling: Float,
-    val defending: Float,
-    val physical: Float,
-    val power: Float,
-    val reaction: Float
-) : Parcelable {
-    fun getOverall(): Int {
-        return ((speed + shooting + passing + dribbling + defending + physical) / 6).toInt()
-    }
-}
-
-enum class PlayerRole { GOALKEEPER, DEFENDER, MIDFIELDER, STRIKER }
-
-@Parcelize
-@Entity(tableName = "football_stadiums")
-data class Stadium(
-    @PrimaryKey val id: String, 
-    val name: String, 
-    val city: String, 
-    val capacity: Int, 
-    val surface: String = "NATURAL", 
-    val color: Long = 0L
-) : Parcelable
-
-@Parcelize
-data class Competition(
-    val id: String, val name: String, val type: CompetitionType, val teamIds: List<String>
-) : Parcelable
-
-enum class CompetitionType { DOMESTIC_LEAGUE, DOMESTIC_CUP, INTERNATIONAL_ELITE, INTERNATIONAL_SECONDARY }

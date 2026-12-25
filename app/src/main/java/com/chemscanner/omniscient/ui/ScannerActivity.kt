@@ -1,6 +1,7 @@
 package com.chemscanner.omniscient.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
@@ -35,16 +36,10 @@ class ScannerActivity : AppCompatActivity() {
     }
 
     private fun checkCameraPermission() {
-        when {
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.CAMERA
-            ) == PackageManager.PERMISSION_GRANTED -> {
-                setupScannerContent()
-            }
-            else -> {
-                requestPermissionLauncher.launch(Manifest.permission.CAMERA)
-            }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            setupScannerContent()
+        } else {
+            requestPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -52,12 +47,18 @@ class ScannerActivity : AppCompatActivity() {
         setContent {
             ScannerScreen(
                 viewModel = viewModel,
-                onScanResult = { scanId ->
-                    val intent = android.content.Intent(this, ChemicalDetailsActivity::class.java).apply {
-                        putExtra("SCAN_ID", scanId)
+                onScanResult = { result ->
+                    val intent = Intent(this, ChemicalDetailsActivity::class.java).apply {
+                        putExtra("SCAN_ID", result.scanId.toString())
+                        putExtra("CHEMICAL_NAME", result.chemicalName)
+                        putExtra("CHEMICAL_FORMULA", result.formula)
+                        putExtra("CHEMICAL_REPORT", result.report)
                     }
                     startActivity(intent)
                     finish()
+                },
+                onOpenAr = {
+                    startActivity(Intent(this, ARActivity::class.java))
                 },
                 onBack = { finish() }
             )

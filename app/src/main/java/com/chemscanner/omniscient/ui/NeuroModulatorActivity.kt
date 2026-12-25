@@ -1,31 +1,28 @@
 package com.chemscanner.omniscient.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +33,10 @@ import dagger.hilt.android.AndroidEntryPoint
 class NeuroModulatorActivity : AppCompatActivity() {
 
     private val viewModel: NeuroModulatorViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,124 +56,198 @@ fun NeuroModulatorScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
-    val infiniteTransition = rememberInfiniteTransition(label = "neuro")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.8f, targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "pulse"
-    )
+    val t = uiState.transmitters
+
+    val profileColor = when {
+        uiState.neuralEfficiency >= 0.75f -> Color(0xFF69F0AE)
+        uiState.neuralEfficiency >= 0.50f -> Color(0xFFFFD740)
+        else -> Color(0xFFFF5252)
+    }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("NEURO-MODULATOR", color = Color(0xFF7C4DFF), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black))
-                        Text("BIO-COHERENCE: ${(uiState.biometricCoherence * 100).toInt()}%", color = Color.White.copy(0.5f), fontSize = 8.sp)
+                        Text(
+                            "ECHILIBRU SINAPTIC & NEUROFARMACOLOGIE",
+                            color = Color(0xFFB388FF),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 1.2.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        Text(
+                            "MODEL EDUCAȚIONAL DOPAMINĂ • 5-HT • ACh • GABA",
+                            color = Color.Cyan.copy(alpha = 0.8f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("neuromod_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black.copy(0.9f))
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFF07060E))
             )
         },
-        containerColor = Color.Black
+        containerColor = Color(0xFF07060E)
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            
-            // 1. NEURAL NETWORK VISUALIZER (Background)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val color = Color(0xFF7C4DFF).copy(alpha = 0.1f)
-                drawCircle(color, radius = 300f * pulse, center = center)
-                
-                // Draw some neural connections
-                for (i in 0..15) {
-                    val start = Offset((i * 1234.56f) % size.width, (i * 987.65f) % size.height)
-                    val end = center
-                    drawLine(color.copy(0.2f), start, end, 1f)
-                    drawCircle(color.copy(0.5f), radius = 4f, center = start)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. HOMEOSTASIS & E/I RATIO HEADER CARD
+            Surface(
+                color = Color(0xFF121022),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, profileColor.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("PROFIL SINAPTIC", color = Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(uiState.cognitiveProfile, color = profileColor, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("RAPORT E/I", color = Color.Gray, fontSize = 10.sp)
+                            Text(
+                                "${"%.2f".format(uiState.eiRatio)}",
+                                color = Color.Cyan,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Scor Homeostazie", color = Color.LightGray, fontSize = 12.sp)
+                            Text(
+                                "${(uiState.neuralEfficiency * 100).toInt()}%",
+                                color = profileColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { uiState.neuralEfficiency },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                            color = profileColor,
+                            trackColor = Color.White.copy(alpha = 0.1f)
+                        )
+                    }
                 }
             }
 
-            Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                
-                // 2. TRANSMITTER SLIDERS
-                TransmitterControl(
-                    label = "DOPAMINE (REWARD)",
-                    value = uiState.transmitters.dopamine,
-                    color = Color(0xFFFFD54F),
-                    onValueChange = { viewModel.updateDopamine(it) }
-                )
-                
-                Spacer(Modifier.height(16.dp))
-                
-                TransmitterControl(
-                    label = "SEROTONIN (STABILITY)",
-                    value = uiState.transmitters.serotonin,
-                    color = Color(0xFF4FC3F7),
-                    onValueChange = { viewModel.updateSerotonin(it) }
-                )
-
-                Spacer(Modifier.height(32.dp))
-
-                // 3. EFFICIENCY GAUGE (Visual Center)
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            progress = { uiState.neuralEfficiency },
-                            modifier = Modifier.size(180.dp),
-                            color = Color(0xFF7C4DFF),
-                            trackColor = Color(0xFF7C4DFF).copy(0.1f),
-                            strokeWidth = 6.dp
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("NEURAL", color = Color.White.copy(0.6f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text("${(uiState.neuralEfficiency * 100).toInt()}%", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                            Text("EFFICIENCY", color = Color.White.copy(0.6f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                // 4. AI NEURO-REPORT
-                if (uiState.aiNeuroReport != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(bottom = 16.dp),
-                        color = Color.Black.copy(0.7f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF7C4DFF).copy(0.5f))
+            // 2. OPTIONAL SCANNED PRECURSORS FROM ROOM HISTORY (INFORMATIONAL ONLY)
+            if (uiState.scannedPrecursors.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "PRECURSORI DETECTAȚI ÎN ARHIVA TA DE SCANĂRI:",
+                        color = Color.Cyan.copy(alpha = 0.8f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = uiState.aiNeuroReport!!,
-                            color = Color.White,
-                            modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-
-                // 5. OPTIMIZE ACTION
-                if (!uiState.isMateriaSufficient) {
-                    Text("RESOURCES REQUIRED: SCAN AMINO ACIDS", color = Color.Red, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
-                }
-
-                Button(
-                    onClick = { viewModel.runNeuralOptimization() },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF)),
-                    enabled = !uiState.isModulating
-                ) {
-                    if (uiState.isModulating) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoGraph, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("RUN NEURAL OPTIMIZATION", fontWeight = FontWeight.Black)
+                        uiState.scannedPrecursors.forEach { precursor ->
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(precursor, color = Color.Cyan, fontSize = 11.sp) },
+                                border = BorderStroke(1.dp, Color.Cyan.copy(alpha = 0.4f))
+                            )
                         }
                     }
+                }
+            }
+
+            // 3. 4 NEUROTRANSMITTER SLIDERS
+            Surface(
+                color = Color(0xFF0F111E),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFFB388FF).copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeuroSliderRow(
+                        label = "Dopamină (Căi D1/D2 — Motivație)",
+                        value = t.dopamine,
+                        accent = Color(0xFFFF4081),
+                        onChange = { viewModel.updateDopamine(it) }
+                    )
+                    NeuroSliderRow(
+                        label = "Serotonină (5-HT — Dispoziție & Homeostazie)",
+                        value = t.serotonin,
+                        accent = Color(0xFFFFD740),
+                        onChange = { viewModel.updateSerotonin(it) }
+                    )
+                    NeuroSliderRow(
+                        label = "Acetilcolină (nAChR — Atenție & Memorie)",
+                        value = t.acetylcholine,
+                        accent = Color(0xFF00E5FF),
+                        onChange = { viewModel.updateAcetylcholine(it) }
+                    )
+                    NeuroSliderRow(
+                        label = "GABA (GABA-A — Inhibiție Sinaptică)",
+                        value = t.gaba,
+                        accent = Color(0xFF69F0AE),
+                        onChange = { viewModel.updateGaba(it) }
+                    )
+                }
+            }
+
+            // 4. AI NEUROPHARMACOLOGY ANALYSIS BUTTON
+            Button(
+                onClick = { viewModel.runNeuralOptimization() },
+                enabled = !uiState.isModulating,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("neuromod_analyze_btn"),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB388FF), contentColor = Color.Black),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                if (uiState.isModulating) {
+                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("ANALIZĂ NEUROFARMACOLOGICĂ AI", fontWeight = FontWeight.Black, fontSize = 12.sp)
+            }
+
+            if (uiState.aiNeuroReport != null) {
+                Surface(
+                    color = Color(0xFF131124),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFFB388FF).copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.aiNeuroReport!!,
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
             }
         }
@@ -180,16 +255,28 @@ fun NeuroModulatorScreen(
 }
 
 @Composable
-fun TransmitterControl(label: String, value: Float, color: Color, onValueChange: (Float) -> Unit) {
+private fun NeuroSliderRow(
+    label: String,
+    value: Float,
+    accent: Color,
+    onChange: (Float) -> Unit
+) {
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = color, fontSize = 9.sp, fontWeight = FontWeight.Black)
-            Text("${(value * 100).toInt()}%", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Color.White, fontSize = 12.sp)
+            Text(
+                "${(value * 100).toInt()}%",
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
         }
         Slider(
             value = value,
-            onValueChange = onValueChange,
-            colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = color.copy(0.2f))
+            onValueChange = onChange,
+            valueRange = 0.05f..1.0f,
+            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)
         )
     }
 }

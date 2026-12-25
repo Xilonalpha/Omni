@@ -1,45 +1,43 @@
 package com.chemscanner.omniscient.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chemscanner.omniscient.ui.viewmodels.PaleoScannerViewModel
+import com.chemscanner.omniscient.ui.viewmodels.RadiometricIsotope
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class PaleoScannerActivity : AppCompatActivity() {
 
     private val viewModel: PaleoScannerViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,133 +57,256 @@ fun PaleoScannerScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
-    val infiniteTransition = rememberInfiniteTransition(label = "paleo")
-    val portalRotation by infiniteTransition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(10000, easing = LinearEasing), RepeatMode.Restart), label = "rotate"
-    )
+    val currentEra = uiState.eraData.getOrNull(uiState.currentEraIndex)
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("PALEO-SCANNER", color = Color(0xFF795548), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black))
-                        Text("TEMPORAL ANCHOR: ${uiState.calibrationSource ?: "SCANNING..."}", color = Color.White.copy(0.5f), fontSize = 8.sp)
+                        Text(
+                            "ATLAS PALEONTOLOGIE & DATARE",
+                            color = Color(0xFFFFCA28),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 1.5.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        Text(
+                            "STRATIGRAFIE ICS + GEOCARBSULF + IZOTOPI",
+                            color = Color(0xFFA5D6A7),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("paleo_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black.copy(0.8f))
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFF0A0906))
             )
         },
-        containerColor = Color.Black
+        containerColor = Color(0xFF0A0906)
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            
-            // 1. GEOLOGICAL STRATA BACKGROUND
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val eraCount = uiState.eraData.size
-                if (eraCount > 0) {
-                    val stripeHeight = size.height / eraCount
-                    uiState.eraData.forEachIndexed { index, _ ->
-                        val color = when(index % 3) {
-                            0 -> Color(0xFF3E2723)
-                            1 -> Color(0xFF4E342E)
-                            else -> Color(0xFF5D4037)
-                        }
-                        drawRect(
-                            color = color.copy(alpha = if(index == uiState.currentEraIndex) 0.4f else 0.1f),
-                            topLeft = Offset(0f, index * stripeHeight),
-                            size = androidx.compose.ui.geometry.Size(size.width, stripeHeight)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. ICS GEOLOGICAL ERA SELECTOR
+            Text(
+                "PERIOADE GEOLOGICE (ICS)",
+                color = Color(0xFFFFCA28),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                uiState.eraData.forEachIndexed { index, era ->
+                    FilterChip(
+                        selected = index == uiState.currentEraIndex,
+                        onClick = { viewModel.changeEra(index) },
+                        label = { Text(era.name, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White.copy(alpha = 0.06f),
+                            labelColor = Color.White,
+                            selectedContainerColor = Color(0xFFFFCA28).copy(alpha = 0.25f),
+                            selectedLabelColor = Color(0xFFFFCA28)
                         )
-                    }
+                    )
                 }
             }
 
-            Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-                
-                // 2. ERA SELECTOR (Timeline)
-                Text("TIMELINE DEPTH (Ma)", color = Color.White.copy(0.6f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // 2. SELECTED ERA DETAILS & PALEOATMOSPHERE
+            if (currentEra != null) {
+                Surface(
+                    color = Color(0xFF15120B),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFFCA28).copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    itemsIndexed(uiState.eraData) { index, era ->
-                        val isSelected = uiState.currentEraIndex == index
-                        Surface(
-                            onClick = { viewModel.changeEra(index) },
-                            color = if (isSelected) Color(0xFF795548) else Color.White.copy(0.05f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Color.White else Color.White.copy(0.2f))
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp).width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("${era.ageMillions}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                Text(era.name, color = Color.White.copy(0.7f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(currentEra.name, color = Color(0xFFFFCA28), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                currentEra.intervalMa,
+                                color = Color.Cyan,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
                         }
-                    }
-                }
+                        Text(currentEra.description, color = Color(0xFFE5E7EB), fontSize = 13.sp, lineHeight = 18.sp)
 
-                // 3. TEMPORAL PORTAL (Visual Center)
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Portal Rings
-                    Box(modifier = Modifier.size(280.dp).rotate(portalRotation)) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawCircle(
-                                brush = Brush.sweepGradient(listOf(Color(0xFF795548), Color.Transparent, Color(0xFF795548))),
-                                style = Stroke(width = 4f),
-                                radius = size.width / 2
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            PaleoMetric("O₂ Atmosferic", "${"%.1f".format(currentEra.o2Percent)}%", Color(0xFF81C784))
+                            PaleoMetric("CO₂ (GEOCARBSULF)", "${currentEra.co2Ppm} ppm", Color(0xFFFF8A65))
+                            PaleoMetric("T Medie Globală", "${"%.1f".format(currentEra.meanGlobalTempC)} °C", Color(0xFFFFCA28))
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                        Text("Floră: ${currentEra.flora.joinToString(" • ")}", color = Color(0xFFA5D6A7), fontSize = 12.sp)
+                        Text("Faună: ${currentEra.fauna.joinToString(" • ")}", color = Color(0xFFFFCC80), fontSize = 12.sp)
+                        Surface(
+                            color = Color.White.copy(alpha = 0.05f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Eveniment stratigrafic cheie: ${currentEra.keyEvent}",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
-                    
-                    if (uiState.isScanning) {
-                        CircularProgressIndicator(color = Color(0xFF795548), modifier = Modifier.size(64.dp))
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.HistoryEdu, null, tint = Color.White.copy(0.3f), modifier = Modifier.size(80.dp))
-                            Text(uiState.atmosphericViability, color = if(uiState.atmosphericViability.contains("VIABILĂ")) Color.Green else Color.Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
                 }
+            }
 
-                // 4. ARCHAEOLOGICAL REPORT (AI Content)
-                if (uiState.aiHistoricalReport != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp).padding(bottom = 16.dp),
-                        color = Color.Black.copy(0.7f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF795548).copy(0.5f))
+            // 3. EXACT EXPONENTIAL RADIOMETRIC DATING CALCULATOR
+            Surface(
+                color = Color(0xFF0E141B),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color.Cyan.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "CALCULATOR DATARE RADIOMETRICĂ",
+                        color = Color.Cyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        "Legea dezintegrării: t = −T½ · ln(N / N₀) / ln(2)",
+                        color = Color.Gray,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
-                            Text("PALEONTOLOGICAL ANALYSIS", color = Color(0xFF795548), fontSize = 9.sp, fontWeight = FontWeight.Black)
-                            Spacer(Modifier.height(4.dp))
-                            Text(uiState.aiHistoricalReport!!, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                        RadiometricIsotope.entries.forEach { isotope ->
+                            FilterChip(
+                                selected = uiState.selectedIsotope == isotope,
+                                onClick = { viewModel.selectIsotope(isotope) },
+                                label = { Text(isotope.name, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = Color.White.copy(alpha = 0.06f),
+                                    labelColor = Color.White,
+                                    selectedContainerColor = Color.Cyan.copy(alpha = 0.25f),
+                                    selectedLabelColor = Color.Cyan
+                                )
+                            )
                         }
                     }
-                }
-
-                // 5. SCAN ACTION
-                Button(
-                    onClick = { viewModel.startDeepScan() },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF795548)),
-                    enabled = !uiState.isScanning
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.TravelExplore, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("INITIATE TEMPORAL PROBE", fontWeight = FontWeight.Black)
+                    Text(
+                        uiState.selectedIsotope.label,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Izotop părinte rămas (N/N₀)", color = Color.LightGray, fontSize = 12.sp)
+                        Text(
+                            "${"%.1f".format(uiState.remainingParentPercent)}%",
+                            color = Color.Cyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Slider(
+                        value = uiState.remainingParentPercent,
+                        onValueChange = { viewModel.updateParentPercent(it) },
+                        valueRange = 0.5f..99.5f,
+                        colors = SliderDefaults.colors(thumbColor = Color.Cyan, activeTrackColor = Color.Cyan)
+                    )
+                    Surface(
+                        color = Color.Cyan.copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("VÂRSTĂ CALCULATĂ:", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                uiState.calculatedAgeText,
+                                color = Color.Cyan,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
             }
+
+            // 4. AI PALEONTOLOGY REPORT BUTTON
+            Button(
+                onClick = { viewModel.startDeepScan() },
+                enabled = !uiState.isScanning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("paleo_report_btn"),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCA28), contentColor = Color.Black),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                if (uiState.isScanning) {
+                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("SINTEZĂ PALEONTOLOGICĂ AI", fontWeight = FontWeight.Black, fontSize = 12.sp)
+            }
+
+            if (uiState.aiHistoricalReport != null) {
+                Surface(
+                    color = Color(0xFF17130B),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFFCA28).copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.aiHistoricalReport!!,
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun PaleoMetric(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Color.Gray, fontSize = 10.sp)
+        Text(value, color = color, fontSize = 13.sp, fontWeight = FontWeight.Black)
     }
 }

@@ -10,6 +10,7 @@ import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import timber.log.Timber
+import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -27,13 +28,13 @@ class RealSignalGateway @Inject constructor(
     private val ttsService: TextToSpeechService
 ) : SensorEventListener {
 
-    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private var magneticSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-    private var accelSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private var lightSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
-    private var pressureSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+    private var magneticSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+    private var accelSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private var lightSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
+    private var pressureSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE)
 
     private val emfBuffer = Collections.synchronizedList(mutableListOf<Float>())
     private val maxBufferSize = 200
@@ -50,18 +51,27 @@ class RealSignalGateway @Inject constructor(
     fun startMonitoring() {
         if (isMonitoringActive) return
         isMonitoringActive = true
-        magneticSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
-        accelSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
-        lightSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
-        pressureSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
-        
-        globalKnowledge.logEvent("SENSOR", "Sovereign Sensor Suite Active", 2)
+        try {
+            sensorManager?.let { sm ->
+                magneticSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
+                accelSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+                lightSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+                pressureSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            }
+            globalKnowledge.logEvent("SENSOR", "Sovereign Sensor Suite Active", 2)
+        } catch (e: Exception) {
+            Timber.e(e, "Error starting sensor monitoring")
+        }
     }
 
     fun stopMonitoring() {
         isMonitoringActive = false
-        sensorManager.unregisterListener(this)
-        globalKnowledge.logEvent("SENSOR", "Sovereign Sensor Suite Offline", 1)
+        try {
+            sensorManager?.unregisterListener(this)
+            globalKnowledge.logEvent("SENSOR", "Sovereign Sensor Suite Offline", 1)
+        } catch (e: Exception) {
+            Timber.e(e, "Error stopping sensor monitoring")
+        }
     }
 
     fun pauseAcousticMonitoring() {

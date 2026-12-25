@@ -5,26 +5,28 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.data.dao.BlockchainDao
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-import dagger.Lazy
 import kotlin.math.abs
 
 /**
- * THE HELIOS-SYNC PROTOCOL v1.8 (NATURAL PHOTONIC SYNC).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Instant Global Communication anchored to natural light variance.
- * v1.8: Fixed missing 'abs' import.
+ * Ambient-light gated relay listener.
+ * Safely guards FirebaseDatabase initialization so missing Realtime Database configuration never crashes the app.
  */
 @Singleton
 class HeliosSyncService @Inject constructor(
@@ -40,12 +42,15 @@ class HeliosSyncService @Inject constructor(
     private var sensorManager: SensorManager? = null
     private var lightSensor: Sensor? = null
     private var isHeliosActive = false
-    
+
     private var lastLux = 0f
     private var isEnvironmentActive = false
 
-    private val database = FirebaseDatabase.getInstance()
-    private val heliosFlux = database.getReference("marrow_helios_flux")
+    private val heliosFlux: DatabaseReference? = runCatching {
+        FirebaseDatabase.getInstance().getReference("marrow_helios_flux")
+    }.onFailure {
+        Timber.w(it, "HeliosSync: Firebase Realtime Database not configured; Helios cloud relay disabled.")
+    }.getOrNull()
 
     init {
         sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -56,8 +61,13 @@ class HeliosSyncService @Inject constructor(
     fun initiateHeliosLink(active: Boolean) {
         isHeliosActive = active
         if (active) {
+            if (heliosFlux == null) {
+                globalKnowledge.logEvent("HELIOS", "Firebase Realtime Database indisponibil; modul Helios nu este configurat.", 3)
+                isHeliosActive = false
+                return
+            }
             sensorManager?.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_NORMAL)
-            globalKnowledge.logEvent("HELIOS", "Natural Helios Link Active. Synchronizing with ambient entropy.", 5)
+            globalKnowledge.logEvent("HELIOS", "Helios Light-Gated Link Active.", 4)
         } else {
             sensorManager?.unregisterListener(this)
             globalKnowledge.logEvent("HELIOS", "Helios Link Standby.", 2)
@@ -65,21 +75,21 @@ class HeliosSyncService @Inject constructor(
     }
 
     private fun attachGalacticListener() {
-        heliosFlux.addValueEventListener(object : ValueEventListener {
+        val ref = heliosFlux ?: return
+        ref.addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 if (!isHeliosActive || !snapshot.exists()) return
-                
                 snapshot.children.forEach { child ->
                     val data = child.child("payload").value as? String ?: return@forEach
                     val packetKey = child.key ?: return@forEach
-                    
                     if (isEnvironmentActive) {
                         processIncomingGalacticPacket(data, packetKey)
                     }
                 }
             }
+
             override fun onCancelled(error: DatabaseError) {
-                Timber.e("Helios: Galactic Sync Fault")
+                Timber.w("Helios: RTDB sync cancelled (${error.message})")
             }
         })
     }
@@ -89,27 +99,27 @@ class HeliosSyncService @Inject constructor(
             val history = globalKnowledge.events.value
             if (history.none { it.description.contains(encryptedData.take(15)) }) {
                 withContext(Dispatchers.Main) {
-                    ttsService.speak("Xilon, recepție prin fluxul fotonic natural.")
-                    globalKnowledge.logEvent("HELIOS", "Packet consumed from Galactic Ledger via Light Sync.", 4)
+                    globalKnowledge.logEvent("HELIOS", "Packet received via Helios relay.", 4)
                 }
-                shadowMesh.getOrNull() ?.decryptAndHandle(encryptedData)
-                heliosFlux.child(packetKey).removeValue()
+                shadowMesh.getOrNull()?.decryptAndHandle(encryptedData)
+                heliosFlux?.child(packetKey)?.removeValue()
             }
         }
     }
 
     fun injectSignalIntoFlux(payload: String) {
+        val ref = heliosFlux ?: return
         scope.launch {
             try {
-                val packetId = heliosFlux.push().key ?: return@launch
+                val packetId = ref.push().key ?: return@launch
                 val packetData = mapOf(
                     "payload" to payload,
                     "timestamp" to System.currentTimeMillis()
                 )
-                heliosFlux.child(packetId).setValue(packetData).addOnSuccessListener {
-                    globalKnowledge.logEvent("HELIOS", "Signal pulsed globally via Natural Sync.", 5)
+                ref.child(packetId).setValue(packetData).addOnSuccessListener {
+                    globalKnowledge.logEvent("HELIOS", "Signal transmitted via Helios relay.", 4)
                 }
-                blockchainNotary.notarizeDiscovery("HELIOS_NATURAL", payload)
+                blockchainNotary.notarizeDiscovery("HELIOS_RELAY", payload)
             } catch (e: Exception) {
                 Timber.e(e, "Helios Injection Fault")
             }

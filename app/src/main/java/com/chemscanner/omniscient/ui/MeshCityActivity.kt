@@ -1,11 +1,10 @@
 package com.chemscanner.omniscient.ui
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,28 +15,33 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chemscanner.omniscient.ui.viewmodels.MeshCityViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class MeshCityActivity : AppCompatActivity() {
 
     private val viewModel: MeshCityViewModel by viewModels()
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,111 +61,259 @@ fun MeshCityScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
-    val infiniteTransition = rememberInfiniteTransition(label = "mesh")
-    val gridPulse by infiniteTransition.animateFloat(
-        initialValue = 0.3f, targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "pulse"
-    )
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("MESH CITY SINGULARITY", color = Color(0xFF00B0FF), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black))
-                        Text("SECTOR: ${uiState.currentSector}", color = Color.White.copy(0.5f), fontSize = 8.sp)
+                        Text(
+                            "AKASHA SPATIAL MAP",
+                            color = Color(0xFF00B0FF),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 2.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        Text(
+                            uiState.currentSector,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black)
+                actions = {
+                    IconButton(onClick = { viewModel.centerView() }) {
+                        Icon(Icons.Default.CenterFocusStrong, contentDescription = "Centrare", tint = Color(0xFF00B0FF))
+                    }
+                    IconButton(onClick = { viewModel.refreshRealNodes() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Reîncarcă", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFF05080D))
             )
         },
-        containerColor = Color.Black
+        containerColor = Color(0xFF05080D)
     ) { padding ->
-        BoxWithConstraints(modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    viewModel.movePlayer(Offset(-dragAmount.x, -dragAmount.y))
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        viewModel.movePlayer(Offset(-dragAmount.x, -dragAmount.y))
+                    }
                 }
-            }
         ) {
             val widthPx = constraints.maxWidth.toFloat()
             val heightPx = constraints.maxHeight.toFloat()
             val density = LocalDensity.current
+            val scale = uiState.worldScale
 
-            // 1. DYNAMIC MESH GRID
+            // 1. REAL COORDINATE GRID & CONCENTRIC DATA RINGS
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val step = 100f * uiState.worldScale
-                val offsetX = (uiState.playerPosition.x % step)
-                val offsetY = (uiState.playerPosition.y % step)
-                
-                for (x in -1..(size.width / step).toInt() + 1) {
-                    val px = x * step - offsetX
-                    drawLine(Color(0xFF00B0FF).copy(alpha = gridPulse), Offset(px, 0f), Offset(px, size.height), 1f)
+                val step = 90f * scale
+                val centerX = size.width / 2f - uiState.playerPosition.x * scale
+                val centerY = size.height / 2f - uiState.playerPosition.y * scale
+
+                val offsetX = ((centerX % step) + step) % step
+                val offsetY = ((centerY % step) + step) % step
+
+                var x = offsetX
+                while (x < size.width) {
+                    drawLine(Color(0xFF00B0FF).copy(alpha = 0.10f), Offset(x, 0f), Offset(x, size.height), 1f)
+                    x += step
                 }
-                for (y in -1..(size.height / step).toInt() + 1) {
-                    val py = y * step - offsetY
-                    drawLine(Color(0xFF00B0FF).copy(alpha = gridPulse), Offset(0f, py), Offset(size.width, py), 1f)
+                var y = offsetY
+                while (y < size.height) {
+                    drawLine(Color(0xFF00B0FF).copy(alpha = 0.10f), Offset(0f, y), Offset(size.width, y), 1f)
+                    y += step
                 }
+
+                // Concentric rings: Molecules (165), Exoplanets (315), Telemetry (430)
+                val origin = Offset(centerX, centerY)
+                drawCircle(Color(0xFF00E5FF).copy(alpha = 0.18f), radius = 165f * scale, center = origin, style = Stroke(1.5f))
+                drawCircle(Color(0xFFE040FB).copy(alpha = 0.18f), radius = 315f * scale, center = origin, style = Stroke(1.5f))
+                drawCircle(Color(0xFFFFAB40).copy(alpha = 0.15f), radius = 430f * scale, center = origin, style = Stroke(1.2f))
             }
 
-            // 2. CITY OBJECTS
+            // 2. REAL DATA NODES FROM ROOM & SYSTEM TELEMETRY
             uiState.activeObjects.forEach { obj ->
-                val relativeX = obj.position.x - uiState.playerPosition.x + widthPx / 2
-                val relativeY = obj.position.y - uiState.playerPosition.y + heightPx / 2
-                
-                // Convert pixels to Dp for the offset
-                val offsetX = with(density) { (relativeX / 3f).toDp() }
-                val offsetY = with(density) { (relativeY / 3f).toDp() }
+                val nodeColor = when (obj.type) {
+                    "MOLECULE" -> Color(0xFF00E5FF)
+                    "EXOPLANET" -> Color(0xFFE040FB)
+                    else -> Color(0xFFFFAB40)
+                }
+                val isSelected = uiState.selectedObject?.id == obj.id
+                val nodeDp = (if (isSelected) 46.dp else 36.dp) * scale.coerceIn(0.7f, 1.3f)
+                val halfNodePx = with(density) { (nodeDp / 2).toPx() }
 
-                Box(
-                    modifier = Modifier
-                        .offset(x = offsetX, y = offsetY)
-                        .size((if(obj.type == "BUILDING") 60.dp else 24.dp) * uiState.worldScale)
-                        .background(
-                            if(obj.type == "BUILDING") Color(0xFF00B0FF).copy(0.2f) else Color.Yellow.copy(0.3f),
-                            RoundedCornerShape(4.dp)
+                val screenX = (obj.position.x - uiState.playerPosition.x) * scale + widthPx / 2f - halfNodePx
+                val screenY = (obj.position.y - uiState.playerPosition.y) * scale + heightPx / 2f - halfNodePx
+
+                if (screenX in -120f..(widthPx + 120f) && screenY in -120f..(heightPx + 120f)) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .offset { IntOffset(screenX.roundToInt(), screenY.roundToInt()) }
+                            .clickable { viewModel.interactWithObject(obj) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(nodeDp)
+                                .background(nodeColor.copy(alpha = if (isSelected) 0.45f else 0.18f), RoundedCornerShape(8.dp))
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) Color.White else nodeColor,
+                                    shape = RoundedCornerShape(8.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = obj.type.take(3),
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                        Text(
+                            text = obj.title.take(14),
+                            color = nodeColor,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
-                        .border(1.dp, if(obj.type == "BUILDING") Color(0xFF00B0FF) else Color.Yellow, RoundedCornerShape(4.dp))
-                        .clickable { viewModel.interactWithObject(obj) }
-                )
+                    }
+                }
             }
 
-            // 3. PLAYER AVATAR (Center)
+            // 3. ORIGIN RETICLE
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(20.dp)
-                    .background(Color.White, CircleShape)
+                    .size(14.dp)
+                    .background(Color.White.copy(alpha = 0.85f), CircleShape)
                     .border(2.dp, Color(0xFF00B0FF), CircleShape)
             )
 
-            // 4. HUD
-            Column(modifier = Modifier.align(Alignment.BottomStart).padding(24.dp)) {
-                Text("COORDINATES: X:${uiState.playerPosition.x.toInt()} Y:${uiState.playerPosition.y.toInt()}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("ENERGY: ${uiState.availableEnergy.toInt()} mJ", color = if(uiState.isPowerActive) Color.Green else Color.Red, fontSize = 10.sp)
-                
-                Spacer(Modifier.height(16.dp))
-                
-                Slider(
-                    value = uiState.worldScale,
-                    onValueChange = { viewModel.modulateScale(it) },
-                    valueRange = 0.01f..2.0f,
-                    modifier = Modifier.width(150.dp),
-                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00B0FF), activeTrackColor = Color(0xFF00B0FF))
-                )
-                Text("WORLD SCALE", color = Color.Gray, fontSize = 8.sp)
+            // 4. EMPTY STATE IF NO REAL DATA SAVED YET
+            if (!uiState.isLoading && uiState.activeObjects.isEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(32.dp),
+                    color = Color(0xFF0B131E).copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFF00B0FF).copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("NICIUN NOD REAL ÎNREGISTRAT", color = Color(0xFF00B0FF), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Harta afișează exclusiv moleculele scanate, exoplanetele salvate și telemetria reală a aplicației. Scanează o substanță sau o exoplanetă pentru a popula sectorul.",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
             }
-            
-            if (uiState.isInfiltrating) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(0.7f)), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFF00B0FF))
+
+            // 5. TOP LEGEND / COUNTERS
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(12.dp),
+                color = Color(0xFF0B131E).copy(alpha = 0.85f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("MOL: ${uiState.moleculeCount}", color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("EXO: ${uiState.planetCount}", color = Color(0xFFE040FB), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("EV: ${uiState.eventCount}", color = Color(0xFFFFAB40), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // 6. BOTTOM HUD & NODE INSPECTOR
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                uiState.selectedObject?.let { selected ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF0B131E).copy(alpha = 0.95f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, Color(0xFF00B0FF).copy(alpha = 0.5f))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(selected.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                    Text(selected.subtitle, color = Color(0xFF00E5FF), fontSize = 10.sp)
+                                }
+                                IconButton(onClick = { viewModel.dismissSelection() }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Închide", tint = Color.White)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(selected.details, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 16.sp)
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF0B131E).copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "PAN X:${uiState.playerPosition.x.toInt()}  Y:${uiState.playerPosition.y.toInt()}",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("ZOOM: ${"%.2f".format(uiState.worldScale)}×", color = Color.Gray, fontSize = 9.sp)
+                        }
+                        Slider(
+                            value = uiState.worldScale,
+                            onValueChange = { viewModel.modulateScale(it) },
+                            valueRange = 0.4f..2.0f,
+                            modifier = Modifier.width(160.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(0xFF00B0FF),
+                                activeTrackColor = Color(0xFF00B0FF)
+                            )
+                        )
+                    }
                 }
             }
         }

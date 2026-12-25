@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Omniscient Scanner</string>
+    <string name="app_name">OmniSovereign Lab</string>
 
     <!-- Camera Permission Dialog -->
     <string name="camera_permission_title">إذن الكاميرا مطلوب</string>

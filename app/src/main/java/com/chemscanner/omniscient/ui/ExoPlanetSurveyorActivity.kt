@@ -188,9 +188,9 @@ fun SovereignPlanetCard(planet: ExoPlanet, onLand: (ExoPlanet) -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                PlanetMetric("SIZE (R_Earth)", "${planet.physics.radius}")
+                PlanetMetric("SIZE (R_Earth)", String.format(Locale.US, "%.2f", planet.physics.radius))
                 PlanetMetric("TEMP (Est.)", "${planet.physics.temperature.toInt()}°C")
-                PlanetMetric("SOURCE", planet.telescopeSource.split(" ")[0])
+                PlanetMetric("DIST (ly)", String.format(Locale.US, "%.1f ly", planet.distance))
             }
             
             Spacer(Modifier.height(12.dp))

@@ -7,15 +7,15 @@ import android.view.View
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.chemscanner.omniscient.databinding.ActivityVirtualLabBinding
 import com.chemscanner.omniscient.marrow.repository.MainRepository
 import com.chemscanner.omniscient.marrow.services.ReactionSimulator
 import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import com.chemscanner.omniscient.marrow.utils.LanguageManager
-import com.chemscanner.omniscient.databinding.ActivityVirtualLabBinding
+import com.github.mikephil.charting.components.Description
 import com.github.mikephil.charting.data.Entry
 import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
-import com.github.mikephil.charting.components.Description
 import com.google.gson.Gson
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -23,12 +23,12 @@ import timber.log.Timber
 import javax.inject.Inject
 
 data class SimulationResult(
-    val description: String,
-    val equation: String,
-    val energy_points: List<EnergyPoint>,
-    val stability_earth: String,
-    val stability_mars: String,
-    val hazard_level: String
+    val description: String? = null,
+    val equation: String? = null,
+    val energy_points: List<EnergyPoint>? = null,
+    val stability_earth: String? = null,
+    val stability_mars: String? = null,
+    val hazard_level: String? = null
 )
 
 data class EnergyPoint(val coord: Float, val energy: Float)
@@ -73,60 +73,86 @@ class VirtualLabActivity : AppCompatActivity() {
     }
 
     private fun executeSimulation() {
-        val r1 = binding.reactant1Input.text.toString()
-        val r2 = binding.reactant2Input.text.toString()
+        val r1 = binding.reactant1Input.text.toString().trim()
+        val r2 = binding.reactant2Input.text.toString().trim()
 
         if (r1.isBlank() || r2.isBlank()) {
-            binding.simulationResultText.text = "Error: Alpha and Beta reagents required."
+            binding.simulationResultText.text = "Introduceți ambii reactanți pentru a rula simularea."
             return
         }
 
         binding.labProgressBar.visibility = View.VISIBLE
         binding.energyChart.visibility = View.GONE
-        
+        binding.simulateButton.isEnabled = false
+
         lifecycleScope.launch {
             try {
                 val rawResult = reactionSimulator.simulateReaction(r1, r2)
                 parseAndDisplayResult(rawResult)
             } catch (e: Exception) {
-                binding.simulationResultText.text = "Kernel Fault: Unable to synthesize data."
+                binding.simulationResultText.text = "Eroare simulare: ${e.message ?: "Verificați conexiunea."}"
                 Timber.e(e)
             } finally {
                 binding.labProgressBar.visibility = View.GONE
+                binding.simulateButton.isEnabled = true
             }
         }
     }
 
-    private fun parseAndDisplayResult(rawJson: String) {
-        try {
-            val result = gson.fromJson(rawJson, SimulationResult::class.java)
-            
-            val displayText = """
-                EQUATION: ${result.equation}
-                HAZARD: ${result.hazard_level}
-                
-                ${result.description}
-                
-                [ PLANETARY STABILITY ]
-                EARTH: ${result.stability_earth}
-                MARS: ${result.stability_mars}
-            """.trimIndent()
-            
-            binding.simulationResultText.text = displayText
-            updateEnergyChart(result.energy_points)
-            
-        } catch (e: Exception) {
-            // Fallback if AI doesn't return pure JSON
-            binding.simulationResultText.text = rawJson
-            binding.energyChart.visibility = View.GONE
+    private fun parseAndDisplayResult(rawText: String) {
+        val cleaned = rawText
+            .trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+
+        val jsonStart = cleaned.indexOf('{')
+        val jsonEnd = cleaned.lastIndexOf('}')
+        val candidateJson = if (jsonStart >= 0 && jsonEnd > jsonStart) {
+            cleaned.substring(jsonStart, jsonEnd + 1)
+        } else {
+            cleaned
         }
+
+        try {
+            val result = gson.fromJson(candidateJson, SimulationResult::class.java)
+            if (result != null && (!result.equation.isNullOrBlank() || !result.description.isNullOrBlank())) {
+                val displayText = buildString {
+                    if (!result.equation.isNullOrBlank()) appendLine("ECUAȚIE: ${result.equation}")
+                    if (!result.hazard_level.isNullOrBlank()) appendLine("RISC: ${result.hazard_level}")
+                    if (!result.description.isNullOrBlank()) {
+                        appendLine()
+                        appendLine(result.description)
+                    }
+                    if (!result.stability_earth.isNullOrBlank() || !result.stability_mars.isNullOrBlank()) {
+                        appendLine()
+                        appendLine("[ STABILITATE AMBIENTALĂ ]")
+                        if (!result.stability_earth.isNullOrBlank()) appendLine("PĂMÂNT: ${result.stability_earth}")
+                        if (!result.stability_mars.isNullOrBlank()) appendLine("MARTE: ${result.stability_mars}")
+                    }
+                }.trim()
+
+                binding.simulationResultText.text = displayText
+                updateEnergyChart(result.energy_points)
+                return
+            }
+        } catch (_: Exception) {
+            // Fall through to raw text display
+        }
+
+        binding.simulationResultText.text = rawText
+        binding.energyChart.visibility = View.GONE
     }
 
     private fun updateEnergyChart(points: List<EnergyPoint>?) {
-        if (points == null || points.isEmpty()) return
+        if (points.isNullOrEmpty()) {
+            binding.energyChart.visibility = View.GONE
+            return
+        }
 
-        val entries = points.map { Entry(it.coord, it.energy) }
-        val dataSet = LineDataSet(entries, "Reaction Energy Profile").apply {
+        val entries = points.sortedBy { it.coord }.map { Entry(it.coord, it.energy) }
+        val dataSet = LineDataSet(entries, "Profil Energetic Reacție (kJ/mol)").apply {
             color = Color.CYAN
             setCircleColor(Color.WHITE)
             lineWidth = 2f
@@ -141,16 +167,16 @@ class VirtualLabActivity : AppCompatActivity() {
 
         binding.energyChart.apply {
             data = LineData(dataSet)
-            val desc = Description()
-            desc.text = ""
-            desc.isEnabled = false
-            description = desc
+            description = Description().apply {
+                text = ""
+                isEnabled = false
+            }
             xAxis.textColor = Color.WHITE
             axisLeft.textColor = Color.WHITE
             axisRight.isEnabled = false
             legend.textColor = Color.WHITE
             visibility = View.VISIBLE
-            invalidate() // Refresh
+            invalidate()
         }
     }
 
@@ -158,9 +184,9 @@ class VirtualLabActivity : AppCompatActivity() {
         lifecycleScope.launch {
             binding.labProgressBar.visibility = View.VISIBLE
             val scanHistory = mainRepository.getAllScansSortedByDateDesc()
-            val userChemicals = scanHistory.map { it.chemicalName }.distinct()
+            val userChemicals = scanHistory.map { it.chemicalName }.filter { it.isNotBlank() }.distinct()
             binding.labProgressBar.visibility = View.GONE
-            
+
             val adapter = ArrayAdapter(this@VirtualLabActivity, android.R.layout.simple_dropdown_item_1line, userChemicals)
             binding.reactant1Input.setAdapter(adapter)
             binding.reactant2Input.setAdapter(adapter)
@@ -169,6 +195,7 @@ class VirtualLabActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        ttsService.shutdown()
+        // Do NOT call ttsService.shutdown() on the app-wide @Singleton TextToSpeechService!
+        ttsService.stop()
     }
 }

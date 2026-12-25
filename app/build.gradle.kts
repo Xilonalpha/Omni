@@ -13,43 +13,51 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localProperties.load(FileInputStream(localPropertiesFile))
+val envProperties = Properties()
+val envFile = rootProject.file(".env")
+if (envFile.exists()) {
+    envProperties.load(FileInputStream(envFile))
+}
+
+fun getProp(key: String): String {
+    return System.getenv(key) ?: envProperties.getProperty(key) ?: ""
 }
 
 android {
     namespace = "com.chemscanner.omniscient"
     compileSdk = 35
 
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
-        applicationId = "com.chemscanner.omniscient"
+        applicationId = "com.chemscanner.omnisovereign"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "2.1.0"
         testInstrumentationRunner = "com.chemscanner.omniscient.HiltTestRunner"
         vectorDrawables.useSupportLibrary = true
 
-        val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
-        val chemSpiderKey = localProperties.getProperty("CHEMSPIDER_API_KEY") ?: ""
-        val ocrKey = localProperties.getProperty("OCR_API_KEY") ?: ""
-
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
-        buildConfigField("String", "CHEMSPIDER_API_KEY", "\"$chemSpiderKey\"")
-        buildConfigField("String", "CHEMSPIDER_BASE_URL", "\"https://api.rsc.org/compounds/v1/\"")
-        buildConfigField("String", "OCR_API_KEY", "\"$ocrKey\"")
-        buildConfigField("String", "OCR_BASE_URL", "\"https://api.ocr.space/parse/image\"")
+        buildConfigField("boolean", "FREE_ENGINE_ONLY", "true")
+        buildConfigField("String", "PUBCHEM_BASE_URL", "\"https://pubchem.ncbi.nlm.nih.gov/rest/pug/\"")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
@@ -68,7 +76,7 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
-        dataBinding = true
+        dataBinding = false
         buildConfig = true
     }
 
@@ -79,6 +87,24 @@ android {
             excludes += "META-INF/io.netty.versions.properties"
             excludes += "META-INF/kotlinx-serialization-json.kotlin_module"
         }
+        jniLibs {
+            // Exclude obsolete 32-bit x86 emulator ABI (llama.cpp has no x86 build; AI Studio emulator uses x86_64)
+            // plus desktop/server-only x86_64 ggml microarchitecture backends (keep arm64-v8a, armeabi-v7a, x86_64)
+            excludes += listOf(
+                "lib/x86/**",
+                "lib/x86_64/libggml-cpu-alderlake.so",
+                "lib/x86_64/libggml-cpu-cannonlake.so",
+                "lib/x86_64/libggml-cpu-cascadelake.so",
+                "lib/x86_64/libggml-cpu-cooperlake.so",
+                "lib/x86_64/libggml-cpu-icelake.so",
+                "lib/x86_64/libggml-cpu-ivybridge.so",
+                "lib/x86_64/libggml-cpu-piledriver.so",
+                "lib/x86_64/libggml-cpu-sandybridge.so",
+                "lib/x86_64/libggml-cpu-sapphirerapids.so",
+                "lib/x86_64/libggml-cpu-skylakex.so",
+                "lib/x86_64/libggml-cpu-zen4.so"
+            )
+        }
     }
 }
 
@@ -86,7 +112,7 @@ dependencies {
     implementation(project(":planet_scanner_core"))
     implementation(project(":scios_marrow"))
 
-    implementation("com.google.mediapipe:tasks-genai:0.10.20")
+    // implementation("com.google.mediapipe:tasks-genai:0.10.20") // Unused: replaced by native llama.cpp GGUF engine
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -96,12 +122,12 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
     implementation("com.google.firebase:firebase-database-ktx")
-    implementation("com.google.firebase:firebase-analytics-ktx")
+    // implementation("com.google.firebase:firebase-analytics-ktx") // Unused
     implementation("com.google.firebase:firebase-crashlytics-ktx")
-    implementation("com.google.firebase:firebase-messaging-ktx")
+    // implementation("com.google.firebase:firebase-messaging-ktx") // Unused; eliminates TOO_MANY_REGISTRATIONS FCM errors
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
-    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    // implementation("com.google.firebase:firebase-appcheck-playintegrity") // Unused
     
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     
@@ -109,8 +135,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     
-    implementation("androidx.navigation:navigation-fragment-ktx:2.8.3")
-    implementation("androidx.navigation:navigation-ui-ktx:2.8.3")
+    // implementation("androidx.navigation:navigation-fragment-ktx:2.8.3") // Unused
+    // implementation("androidx.navigation:navigation-ui-ktx:2.8.3") // Unused
     
     implementation("androidx.activity:activity-compose:1.9.0")
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
@@ -133,7 +159,7 @@ dependencies {
     implementation("io.ktor:ktor-client-logging:$ktor_version")
 
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
-    implementation("org.eclipse.paho:org.eclipse.paho.android.service:1.1.1")
+    // implementation("org.eclipse.paho:org.eclipse.paho.android.service:1.1.1") // Unused legacy support lib
 
     val camerax_version = "1.4.0"
     implementation("androidx.camera:camera-core:$camerax_version")
@@ -141,11 +167,12 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax_version")
     implementation("androidx.camera:camera-view:$camerax_version")
     implementation("androidx.camera:camera-mlkit-vision:1.4.0-beta01")
+    implementation("com.google.guava:guava:32.1.3-android")
 
     implementation("com.google.mlkit:barcode-scanning:17.2.0")
     implementation("com.google.mlkit:text-recognition:16.0.0")
     implementation("com.google.mlkit:face-detection:16.1.6")
-    implementation("com.google.mlkit:translate:17.0.2")
+    // implementation("com.google.mlkit:translate:17.0.2") // Unused
     implementation("androidx.biometric:biometric:1.1.0")
 
     implementation("com.android.billingclient:billing-ktx:7.1.1")
@@ -157,9 +184,9 @@ dependencies {
     implementation("com.google.android.filament:gltfio-android:$filament_version")
 
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
-    implementation("org.tensorflow:tensorflow-lite-gpu-api:2.16.1")
-    implementation("org.tensorflow:tensorflow-lite-support:0.4.4")
+    // implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1") // Unused
+    // implementation("org.tensorflow:tensorflow-lite-gpu-api:2.16.1") // Unused
+    // implementation("org.tensorflow:tensorflow-lite-support:0.4.4") // Unused
 
     val room_version = "2.6.1"
     implementation("androidx.room:room-runtime:$room_version")

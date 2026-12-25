@@ -118,7 +118,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = Color.Cyan.copy(alpha = 0.5f)) },
-                        colors = TextFieldDefaults.outlinedTextFieldColors(
+                        colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Cyan,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
                             focusedTextColor = Color.White,
@@ -139,7 +139,7 @@ fun LoginScreen(
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = Color.Cyan.copy(alpha = 0.5f)) },
                         visualTransformation = PasswordVisualTransformation(),
-                        colors = TextFieldDefaults.outlinedTextFieldColors(
+                        colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Cyan,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
                             focusedTextColor = Color.White,

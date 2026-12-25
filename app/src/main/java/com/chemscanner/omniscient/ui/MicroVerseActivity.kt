@@ -4,38 +4,39 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chemscanner.omniscient.marrow.repository.MicroVerseRepository
 import com.chemscanner.omniscient.ui.viewmodels.MicroVerseViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlin.math.cos
-import kotlin.math.sin
 
 @AndroidEntryPoint
 class MicroVerseActivity : AppCompatActivity() {
@@ -60,175 +61,253 @@ fun MicroVerseScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
-    val infiniteTransition = rememberInfiniteTransition(label = "micro")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.95f, targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "pulse"
-    )
+    val structure = uiState.currentStructure
+    val selectedOrg = uiState.selectedOrganelle
+    val accent = if (uiState.isFluorescenceMode) Color(0xFFFF4081) else Color(0xFF1DE9B6)
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("MICROVERSE EXPLORER", color = Color(0xFF1DE9B6), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black))
-                        Text("SCALE: NANOMETRIC 10^-9", color = Color.White.copy(0.5f), fontSize = 8.sp)
+                        Text(
+                            "MICROVERSE ATLAS",
+                            color = accent,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 2.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        Text(
+                            "${structure?.diameterLabel ?: "—"} • MĂRIRE ${uiState.currentZoom.toInt()}×",
+                            color = Color.White.copy(0.65f),
+                            fontSize = 9.sp
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.toggleThermalVision() }) {
-                        Icon(Icons.Default.Waves, null, tint = if (uiState.isThermalVisionActive) Color.Red else Color.White)
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black.copy(0.8f))
+                actions = {
+                    IconButton(onClick = { viewModel.toggleFluorescenceMode() }) {
+                        Icon(
+                            Icons.Default.FilterVintage,
+                            contentDescription = "Fluorescență",
+                            tint = if (uiState.isFluorescenceMode) Color(0xFFFF4081) else Color.White
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFF040A09))
             )
         },
-        containerColor = Color.Black
+        containerColor = Color(0xFF040A09)
     ) { padding ->
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    viewModel.scanPoint(offset.x, offset.y)
-                }
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            
-            // 1. BIOLOGICAL BACKGROUND (Cellular soup)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val color = if (uiState.isThermalVisionActive) Color.Red.copy(0.1f) else Color(0xFF1DE9B6).copy(0.05f)
-                drawCircle(color, radius = 400f * pulse, center = center)
-                
-                // Draw some "organelles"
-                for (i in 0..10) {
-                    val angle = (i * 36f) * (Math.PI / 180f).toFloat()
-                    val x = center.x + cos(angle) * 200f
-                    val y = center.y + sin(angle) * 200f
-                    drawCircle(color.copy(0.2f), radius = 30f, center = Offset(x, y))
+            // 1. SPECIMEN SELECTOR
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(uiState.cellStructures) { cell ->
+                    FilterChip(
+                        selected = cell.id == structure?.id,
+                        onClick = { viewModel.selectStructure(cell) },
+                        label = { Text(cell.name, fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accent,
+                            selectedLabelColor = Color.Black
+                        )
+                    )
                 }
             }
 
-            // 2. NANOBOTS LAYER
-            uiState.activeNanobots.forEach { bot ->
-                Box(
+            // 2. INTERACTIVE CELL MICROSCOPY STAGE
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .background(Color(0xFF091412), RoundedCornerShape(18.dp))
+                    .border(1.dp, accent.copy(0.35f), RoundedCornerShape(18.dp))
+                    .pointerInput(structure?.id) {
+                        detectTapGestures { tap ->
+                            if (size.width > 0 && size.height > 0) {
+                                viewModel.inspectNormalizedPoint(
+                                    tap.x / size.width.toFloat(),
+                                    tap.y / size.height.toFloat()
+                                )
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val cellRadius = size.minDimension * 0.42f
+
+                    // Cell boundary by real biological morphology
+                    when (structure?.type) {
+                        MicroVerseRepository.CellType.EUKARYOTIC -> {
+                            if (structure.id == "plant_cell") {
+                                val pad = size.minDimension * 0.08f
+                                drawRoundRect(
+                                    color = accent.copy(alpha = 0.08f),
+                                    topLeft = Offset(pad, pad),
+                                    size = Size(size.width - pad * 2, size.height - pad * 2),
+                                    cornerRadius = CornerRadius(28f, 28f)
+                                )
+                                drawRoundRect(
+                                    color = accent.copy(alpha = 0.65f),
+                                    topLeft = Offset(pad, pad),
+                                    size = Size(size.width - pad * 2, size.height - pad * 2),
+                                    cornerRadius = CornerRadius(28f, 28f),
+                                    style = Stroke(width = 5f)
+                                )
+                            } else {
+                                drawCircle(accent.copy(alpha = 0.08f), radius = cellRadius, center = c)
+                                drawCircle(accent.copy(alpha = 0.6f), radius = cellRadius, center = c, style = Stroke(3f))
+                            }
+                        }
+                        MicroVerseRepository.CellType.PROKARYOTIC -> {
+                            val w = size.width * 0.72f
+                            val h = size.height * 0.44f
+                            drawRoundRect(
+                                color = accent.copy(alpha = 0.09f),
+                                topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(h / 2f, h / 2f)
+                            )
+                            drawRoundRect(
+                                color = accent.copy(alpha = 0.65f),
+                                topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(h / 2f, h / 2f),
+                                style = Stroke(3.5f)
+                            )
+                        }
+                        else -> {
+                            drawCircle(accent.copy(alpha = 0.1f), radius = cellRadius * 0.85f, center = c)
+                            drawCircle(accent.copy(alpha = 0.7f), radius = cellRadius * 0.85f, center = c, style = Stroke(3f))
+                        }
+                    }
+
+                    // Render real organelles in normalized coordinates
+                    structure?.organelleSpecs?.forEach { org ->
+                        val orgCenter = Offset(org.normX * size.width, org.normY * size.height)
+                        val orgRadius = org.normRadius * size.minDimension
+                        val isSel = selectedOrg?.name == org.name
+                        val orgColor = if (isSel) Color.Yellow else accent
+                        drawCircle(orgColor.copy(alpha = if (isSel) 0.42f else 0.22f), radius = orgRadius, center = orgCenter)
+                        drawCircle(orgColor, radius = orgRadius, center = orgCenter, style = Stroke(if (isSel) 3f else 1.5f))
+                    }
+
+                    // Crosshair at active probe
+                    val p = Offset(uiState.probeNormPos.x * size.width, uiState.probeNormPos.y * size.height)
+                    drawLine(Color.White.copy(0.6f), Offset(p.x - 14f, p.y), Offset(p.x + 14f, p.y), 1.5f)
+                    drawLine(Color.White.copy(0.6f), Offset(p.x, p.y - 14f), Offset(p.x, p.y + 14f), 1.5f)
+                }
+
+                // Scale bar overlay
+                val scaleBarLabel = when {
+                    uiState.currentZoom >= 8000f -> "50 nm"
+                    uiState.currentZoom >= 2000f -> "0.5 µm"
+                    uiState.currentZoom >= 800f -> "2 µm"
+                    else -> "5 µm"
+                }
+                Column(
                     modifier = Modifier
-                        .offset(bot.x.dp, bot.y.dp)
-                        .size(8.dp)
-                        .background(Color.Cyan, CircleShape)
-                        .border(1.dp, Color.White, CircleShape)
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(scaleBarLabel, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Box(modifier = Modifier.width(56.dp).height(2.dp).background(Color.White))
+                }
+            }
+
+            // 3. ORGANELLE QUICK CHIPS
+            structure?.organelleSpecs?.let { specs ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(specs) { org ->
+                        FilterChip(
+                            selected = selectedOrg?.name == org.name,
+                            onClick = { viewModel.selectOrganelle(org) },
+                            label = { Text(org.name, fontSize = 10.sp) }
+                        )
+                    }
+                }
+            }
+
+            // 4. SELECTED ORGANELLE DETAILS
+            selectedOrg?.let { org ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF0A1715),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, accent.copy(0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(org.name.uppercase(), color = accent, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            Text(org.typicalSize, color = Color.Yellow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(org.function, color = Color.White.copy(0.88f), fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
+            }
+
+            // 5. MAGNIFICATION SLIDER
+            Column {
+                Text(
+                    "MĂRIRE MICROSCOP: ${uiState.currentZoom.toInt()}× (${if (uiState.currentZoom > 1500f) "SEM / TEM Electronic" else "Optic"})",
+                    color = Color.White.copy(0.75f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Slider(
+                    value = uiState.currentZoom,
+                    onValueChange = { viewModel.updateZoom(it) },
+                    valueRange = 100f..20000f,
+                    colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)
                 )
             }
 
-            // 3. HUD - SCANNER OVERLAY
-            Box(modifier = Modifier.fillMaxSize()) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val pos = uiState.probePosition
-                    drawLine(Color.Cyan.copy(0.5f), Offset(pos.x - 20, pos.y), Offset(pos.x + 20, pos.y), 1f)
-                    drawLine(Color.Cyan.copy(0.5f), Offset(pos.x, pos.y - 20), Offset(pos.x, pos.y + 20), 1f)
-                    drawCircle(Color.Cyan.copy(0.2f), radius = 40f, center = pos, style = Stroke(1f))
-                }
-            }
-
-            // 4. CONTROL PANEL (Bottom)
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(24.dp)
-            ) {
-                // AI Analysis Box (SCROLLABLE)
-                if (uiState.aiCellAnalysis != null) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .padding(bottom = 16.dp),
-                        color = Color.Black.copy(0.7f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1DE9B6).copy(0.5f))
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
-                            Text("ANA CELL ANALYSIS:", color = Color(0xFF1DE9B6), fontSize = 9.sp, fontWeight = FontWeight.Black)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = uiState.aiCellAnalysis!!,
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-
-                Row(
+            // 6. AI SEM/TEM ANALYSIS OUTPUT
+            if (uiState.aiCellAnalysis != null) {
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    color = Color(0xFF0A1715),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, accent.copy(0.45f))
                 ) {
-                    MicroControlButton(
-                        icon = Icons.Default.PrecisionManufacturing,
-                        label = "NANOBOTS",
-                        color = Color.Cyan,
-                        onClick = { viewModel.deployNanobots(500f, 1000f) }
-                    )
-                    
-                    MicroControlButton(
-                        icon = Icons.Default.Vaccines,
-                        label = "INJECT",
-                        color = Color.Magenta,
-                        onClick = { viewModel.injectAntibiotic() },
-                        enabled = !uiState.isInjectingAntibiotic
-                    )
-                    
-                    MicroControlButton(
-                        icon = Icons.Default.Hub,
-                        label = "ANALYSIS",
-                        color = Color(0xFF1DE9B6),
-                        onClick = { viewModel.analyzeCellWithAi() },
-                        loading = uiState.isAiAnalyzing
-                    )
-                }
-            }
-            
-            if (uiState.isInjectingAntibiotic) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Color.Magenta)
-                        Text("INJECTING COMPOUND...", color = Color.Magenta, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("ANALIZĂ ULTRASTRUCTURALĂ (AI):", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.height(6.dp))
+                        Text(uiState.aiCellAnalysis!!, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp)
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-fun MicroControlButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    color: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    loading: Boolean = false
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(
-            onClick = onClick,
-            enabled = enabled && !loading,
-            modifier = Modifier.size(64.dp).border(1.dp, color.copy(0.5f), CircleShape),
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = color.copy(0.2f)),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = color, strokeWidth = 2.dp)
-            } else {
-                Icon(icon, null, tint = color)
+            Button(
+                onClick = { viewModel.analyzeSelectedWithAi() },
+                enabled = !uiState.isAiAnalyzing,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
+            ) {
+                if (uiState.isAiAnalyzing) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Biotech, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("ANALIZĂ SEM/TEM ORGANIT SELECTAT", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
             }
         }
-        Text(label, color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
     }
 }

@@ -1,0 +1,8 @@
+{
+  "name": "OmniSovereign Lab",
+  "description": "Autonomous molecular analysis, chemical scanner, and sovereign laboratory platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

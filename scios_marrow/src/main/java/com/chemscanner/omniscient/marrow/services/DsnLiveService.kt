@@ -3,9 +3,16 @@ package com.chemscanner.omniscient.marrow.services
 import android.util.Xml
 import com.chemscanner.omniscient.marrow.repository.DsnSignal
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
-import com.chemscanner.omniscient.marrow.utils.XilonProfManager
 import com.chemscanner.omniscient.marrow.utils.NetworkHelper
-import kotlinx.coroutines.*
+import com.chemscanner.omniscient.marrow.utils.XilonProfManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
@@ -16,10 +23,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * DSN LIVE SERVICE v2.1 (OFFLINE RESILIENCE).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Interrogate NASA Deep Space Network for interplanetary probe telemetry.
- * v2.1: Integrated NetworkHelper to suppress DNS warnings when offline.
+ * Real NASA Deep Space Network (DSN) Live XML Monitor (https://eyes.nasa.gov/dsn/data/dsn.xml).
+ * Supports clean start/stop lifecycle without spawning duplicate background loops.
  */
 @Singleton
 class DsnLiveService @Inject constructor(
@@ -30,6 +35,7 @@ class DsnLiveService @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient()
+    private var dsnJob: Job? = null
 
     companion object {
         private const val DSN_URL = "https://eyes.nasa.gov/dsn/data/dsn.xml"
@@ -37,12 +43,15 @@ class DsnLiveService @Inject constructor(
     }
 
     fun startDsnMonitoring() {
-        scope.launch {
+        if (dsnJob?.isActive == true) return
+        dsnJob = scope.launch {
             while (isActive) {
-                // Verificăm dacă avem internet înainte de a încerca conexiunea cu NASA
                 if (networkHelper.isNetworkConnected()) {
                     try {
-                        val request = Request.Builder().url(DSN_URL).build()
+                        val request = Request.Builder()
+                            .url(DSN_URL)
+                            .header("User-Agent", "OmniSovereignLab/2.1")
+                            .build()
                         client.newCall(request).execute().use { response ->
                             if (response.isSuccessful) {
                                 val xml = response.body?.string() ?: ""
@@ -59,26 +68,29 @@ class DsnLiveService @Inject constructor(
                         Timber.e(e, "DSN: Interstellar link failure.")
                     }
                 } else {
-                    // Silent standby when offline
-                    Timber.v("DSN: Network unavailable. Interstellar monitoring in standby.")
+                    Timber.v("DSN: Network unavailable. Monitoring in standby.")
                 }
 
-                // Așteptăm 5 minute dacă suntem offline, sau 2 minute dacă suntem online
-                val waitTime = if (networkHelper.isNetworkConnected()) 120000L else 300000L
+                val waitTime = if (networkHelper.isNetworkConnected()) 120_000L else 300_000L
                 delay(waitTime)
             }
         }
     }
 
+    fun stopDsnMonitoring() {
+        dsnJob?.cancel()
+        dsnJob = null
+    }
+
     private fun processDeepSpaceAnomalies(signals: List<DsnSignal>) {
         signals.filter { it.rangeKm > 1e9 }.forEach { sig ->
             val delaySeconds = sig.rangeKm / SPEED_OF_LIGHT_KMS
-            val content = "DSN ALERT: Link established with ${sig.spacecraft} at ${"%.2f".format(sig.rangeKm / 1e9)} billion km. Signal delay: ${"%.0f".format(delaySeconds)}s."
+            val content = "DSN LIVE: ${sig.spacecraft} via ${sig.antenna} @ ${"%.2f".format(sig.rangeKm / 1e9)}B km (light-time ${"%.0f".format(delaySeconds)}s)."
             scope.launch {
                 globalKnowledge.logEvent("DSN_NASA", content, 4)
                 xilonProf.recordDiscovery("DEEP_SPACE", content, 4)
                 withContext(Dispatchers.Main) {
-                    ttsService.speak("Xilon, asimilăm date de la sonda ${sig.spacecraft} prin rețeaua Deep Space NASA.", "ro", false)
+                    ttsService.speak("Xilon, date reale de la sonda ${sig.spacecraft} prin rețeaua Deep Space NASA.", "ro", false)
                 }
             }
         }
@@ -100,14 +112,19 @@ class DsnLiveService @Inject constructor(
                     "target" -> currentSpacecraft = parser.getAttributeValue(null, "name") ?: ""
                     "downSignal" -> {
                         val range = parser.getAttributeValue(null, "range")?.toDoubleOrNull() ?: 0.0
+                        val dataRate = parser.getAttributeValue(null, "dataRate")?.toFloatOrNull() ?: 0f
                         if (currentSpacecraft.isNotEmpty()) {
-                            signals.add(DsnSignal(
-                                antenna = currentAntenna,
-                                spacecraft = currentSpacecraft,
-                                rangeKm = range,
-                                band = parser.getAttributeValue(null, "band") ?: "X",
-                                signalPowerDbm = parser.getAttributeValue(null, "power")?.toFloatOrNull() ?: 0f
-                            ))
+                            signals.add(
+                                DsnSignal(
+                                    antenna = currentAntenna,
+                                    spacecraft = currentSpacecraft,
+                                    rangeKm = range,
+                                    dataRate = dataRate,
+                                    dataRateKbps = dataRate / 1000f,
+                                    band = parser.getAttributeValue(null, "band") ?: "X",
+                                    signalPowerDbm = parser.getAttributeValue(null, "power")?.toFloatOrNull() ?: 0f
+                                )
+                            )
                         }
                     }
                 }

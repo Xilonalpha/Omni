@@ -77,9 +77,37 @@
 -keep class * extends dagger.hilt.processor.internal.aggregatedroot.codegen._* {*;}
 -keep class * extends dagger.hilt.android.internal.legacy.AggregatedElementProxy {*;}
 
-# Keep SCI-OS Models (The Marrow)
+# Keep SCI-OS Models (The Marrow & Planet Scanner)
 -keep class com.chemscanner.omniscient.data.models.** { *; }
+-keep class com.chemscanner.omniscient.marrow.data.models.** { *; }
+-keep class com.chemscanner.omniscient.marrow.data.remote.model.** { *; }
+-keep class com.chemscanner.omniscient.marrow.network.** { *; }
+-keep class com.chemscanner.omniscient.marrow.repository.** { *; }
+-keep class com.chemscanner.omniscient.network.** { *; }
 -keep class com.planetscanner.app.data.models.** { *; }
+
+# Native llama.cpp JNI bindings (CRITICAL for local GGUF engine)
+-keep class net.ladenthin.llama.** { *; }
+-dontwarn net.ladenthin.llama.**
+
+# ML Kit (OCR, Barcode, Face Detection, Image Labeling)
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+
+# MQTT & Charts
+-keep class org.eclipse.paho.client.mqttv3.** { *; }
+-dontwarn org.eclipse.paho.**
+-keep class com.github.mikephil.charting.** { *; }
+
+# Kotlin Serialization & Parcelize
+-keepclassmembers class * {
+    @kotlinx.serialization.Serializable <fields>;
+}
+-keep,includedescriptorclasses class com.chemscanner.omniscient.**$$serializer { *; }
+-keep,includedescriptorclasses class com.planetscanner.app.**$$serializer { *; }
+-keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
 
 # Keep ViewModels & Composables
 -keep class * extends androidx.lifecycle.ViewModel { *; }

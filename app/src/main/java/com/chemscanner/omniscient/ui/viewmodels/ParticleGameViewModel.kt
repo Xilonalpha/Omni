@@ -1,9 +1,8 @@
 package com.chemscanner.omniscient.ui.viewmodels
 
-import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository // FIXED IMPORT
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,7 +17,7 @@ import kotlin.random.Random
 data class FallingParticle(
     val id: Long,
     val x: Float,
-    var y: Float,
+    val y: Float,
     val type: ParticleType,
     val speed: Float
 )
@@ -28,6 +27,8 @@ enum class ParticleType { STABLE, UNSTABLE, BONUS }
 data class GameUiState(
     val particles: List<FallingParticle> = emptyList(),
     val score: Int = 0,
+    val highScore: Int = 0,
+    val stability: Int = 100,
     val isGameOver: Boolean = false,
     val multiplier: Float = 1.0f,
     val gameActive: Boolean = false
@@ -45,24 +46,28 @@ class ParticleGameViewModel @Inject constructor(
     private var particleIdCounter = 0L
 
     fun startGame() {
-        _uiState.update { GameUiState(gameActive = true) }
-        globalKnowledge.logEvent("GAME", "Atomic Stabilizer initiated.", importance = 2)
-        
+        val prevBest = _uiState.value.highScore
+        _uiState.value = GameUiState(
+            gameActive = true,
+            isGameOver = false,
+            stability = 100,
+            highScore = prevBest
+        )
+        globalKnowledge.logEvent("GAME", "Atomic Stabilizer started.", importance = 2)
+
         gameJob?.cancel()
         gameJob = viewModelScope.launch {
             var lastSpawnTime = 0L
             while (_uiState.value.gameActive && !_uiState.value.isGameOver) {
                 val currentTime = System.currentTimeMillis()
-                
-                // Spawn new particle
-                if (currentTime - lastSpawnTime > (1000 / _uiState.value.multiplier).toLong()) {
+                val spawnIntervalMs = (950f / _uiState.value.multiplier).toLong().coerceAtLeast(320L)
+
+                if (currentTime - lastSpawnTime > spawnIntervalMs) {
                     spawnParticle()
                     lastSpawnTime = currentTime
                 }
 
-                // Update particle positions
                 updateParticles()
-                
                 delay(16) // ~60 FPS
             }
         }
@@ -70,34 +75,44 @@ class ParticleGameViewModel @Inject constructor(
 
     private fun spawnParticle() {
         val type = when (Random.nextInt(10)) {
-            in 0..6 -> ParticleType.STABLE
-            in 7..8 -> ParticleType.UNSTABLE
+            in 0..5 -> ParticleType.STABLE
+            in 6..8 -> ParticleType.UNSTABLE
             else -> ParticleType.BONUS
         }
-        
+
         val newParticle = FallingParticle(
             id = particleIdCounter++,
-            x = Random.nextFloat(),
-            y = -0.1f,
+            x = 0.08f + Random.nextFloat() * 0.84f,
+            y = -0.05f,
             type = type,
-            speed = (0.005f + Random.nextFloat() * 0.01f) * _uiState.value.multiplier
+            speed = (0.005f + Random.nextFloat() * 0.007f) * _uiState.value.multiplier
         )
-        
+
         _uiState.update { it.copy(particles = it.particles + newParticle) }
     }
 
     private fun updateParticles() {
         _uiState.update { state ->
             val updated = state.particles.map { it.copy(y = it.y + it.speed) }
-            val (missed, remaining) = updated.partition { it.y > 1.1f }
-            
-            if (missed.any { it.type == ParticleType.STABLE }) {
-                // Penalize for missing stable atoms
-                val newScore = (state.score - 5).coerceAtLeast(0)
-                if (newScore == 0 && state.score > 0) {
-                    // Game over condition if you fail too much
+            val (missed, remaining) = updated.partition { it.y > 1.05f }
+            val missedStableCount = missed.count { it.type == ParticleType.STABLE }
+
+            if (missedStableCount > 0) {
+                val newStability = (state.stability - missedStableCount * 15).coerceAtLeast(0)
+                val newScore = (state.score - missedStableCount * 5).coerceAtLeast(0)
+                val gameOver = newStability <= 0
+                val best = maxOf(state.highScore, newScore)
+                if (gameOver) {
+                    globalKnowledge.updateHighScore(best)
                 }
-                state.copy(particles = remaining, score = newScore)
+                state.copy(
+                    particles = if (gameOver) emptyList() else remaining,
+                    score = newScore,
+                    highScore = best,
+                    stability = newStability,
+                    isGameOver = gameOver,
+                    gameActive = !gameOver
+                )
             } else {
                 state.copy(particles = remaining)
             }
@@ -106,34 +121,43 @@ class ParticleGameViewModel @Inject constructor(
 
     fun onParticleClick(id: Long) {
         val particle = _uiState.value.particles.find { it.id == id } ?: return
-        
+
         _uiState.update { state ->
             val newScore = when (particle.type) {
                 ParticleType.STABLE -> state.score + 10
                 ParticleType.UNSTABLE -> (state.score - 20).coerceAtLeast(0)
                 ParticleType.BONUS -> state.score + 50
             }
-            
-            val newMultiplier = 1.0f + (newScore / 500f)
-            
+            val newStability = when (particle.type) {
+                ParticleType.STABLE -> state.stability
+                ParticleType.UNSTABLE -> (state.stability - 25).coerceAtLeast(0)
+                ParticleType.BONUS -> (state.stability + 10).coerceAtMost(100)
+            }
+            val gameOver = newStability <= 0
+            val best = maxOf(state.highScore, newScore)
+            if (gameOver) {
+                globalKnowledge.updateHighScore(best)
+            }
+            val newMultiplier = (1.0f + (newScore / 400f)).coerceAtMost(3.5f)
+
             state.copy(
-                particles = state.particles.filter { it.id != id },
+                particles = if (gameOver) emptyList() else state.particles.filter { it.id != id },
                 score = newScore,
-                multiplier = newMultiplier
+                highScore = best,
+                stability = newStability,
+                multiplier = newMultiplier,
+                isGameOver = gameOver,
+                gameActive = !gameOver
             )
-        }
-        
-        if (particle.type == ParticleType.UNSTABLE) {
-            globalKnowledge.updateNeuralLoad(globalKnowledge.neuralLoad.value + 0.05f)
-        } else {
-            globalKnowledge.updateBioSync((globalKnowledge.bioSyncFactor.value + 0.01f).coerceAtMost(1.0f))
         }
     }
 
     fun stopGame() {
-        _uiState.update { it.copy(gameActive = false) }
         gameJob?.cancel()
-        globalKnowledge.updateHighScore(_uiState.value.score)
+        gameJob = null
+        val best = maxOf(_uiState.value.highScore, _uiState.value.score)
+        _uiState.update { it.copy(gameActive = false, particles = emptyList(), highScore = best) }
+        globalKnowledge.updateHighScore(best)
     }
 
     override fun onCleared() {

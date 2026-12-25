@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="net.ladenthin.llama.android" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <!-- Permisiuni Suverane Marrow SDK -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -28,7 +40,7 @@
             android:exported="false"
             android:foregroundServiceType="specialUse|microphone">
             <property
-                android:name="android.app.foreground_service_type_special_use_description"
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Voice recognition and biometric sync for Architect Xilon" />
         </service>
 
@@ -39,7 +51,7 @@
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
-                android:name="android.app.foreground_service_type_special_use_description"
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Background neural integrity monitoring" />
         </service>
 

@@ -1,10 +1,13 @@
 package com.chemscanner.omniscient.ui.compose.screens
 
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
-import android.opengl.GLSurfaceView
+import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,7 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
@@ -34,12 +37,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chemscanner.omniscient.ui.ar.ExperimentARRenderer
 import com.chemscanner.omniscient.ui.viewmodels.ExperimentARViewModel
 import com.google.ar.core.ArCoreApk
-import com.google.ar.core.Plane
 import com.google.ar.core.Session
-import com.google.ar.core.TrackingState
-import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.UnavailableException
+import timber.log.Timber
 import java.util.concurrent.ArrayBlockingQueue
+
+private fun Context.findComponentActivity(): ComponentActivity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is ComponentActivity) return current
+        current = current.baseContext
+    }
+    return current as? ComponentActivity
+}
 
 @Composable
 fun ExperimentARScreen(
@@ -63,22 +73,42 @@ fun ExperimentARScreen(
         }
     }
 
-    if (hasCameraPermission) {
-        ARCoreContainer(viewModel, onBack)
-    }
+    ARCoreContainer(viewModel = viewModel, hasCameraPermission = hasCameraPermission, onBack = onBack)
 }
 
 @Composable
-private fun ARCoreContainer(viewModel: ExperimentARViewModel, onBack: () -> Unit) {
+private fun ARCoreContainer(
+    viewModel: ExperimentARViewModel,
+    hasCameraPermission: Boolean,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val queuedSingleTaps = remember { ArrayBlockingQueue<MotionEvent>(16) }
-    var renderer: ExperimentARRenderer? by remember { mutableStateOf(null) }
-    var session: Session? by remember { mutableStateOf(null) }
-    var glSurfaceView: GLSurfaceView? by remember { mutableStateOf(null) }
+    var renderer by remember { mutableStateOf<ExperimentARRenderer?>(null) }
+    var session by remember { mutableStateOf<Session?>(null) }
     var isArSupported by remember { mutableStateOf(true) }
+    var isRunning by remember { mutableStateOf(false) }
+
+    val choreographer = remember { Choreographer.getInstance() }
+    val frameCallback = remember {
+        object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isRunning) return
+                choreographer.postFrameCallback(this)
+                val localRenderer = renderer ?: return
+                localRenderer.renderFallback(frameTimeNanos)
+                queuedSingleTaps.poll()?.let {
+                    if (uiState.remainingLabels.isNotEmpty()) {
+                        localRenderer.addLabelAtDefault()
+                        viewModel.onLabelPlaced(uiState.remainingLabels.first())
+                    }
+                }
+            }
+        }
+    }
 
     fun requestArCoreInstallation() {
         try {
@@ -87,8 +117,11 @@ private fun ARCoreContainer(viewModel: ExperimentARViewModel, onBack: () -> Unit
                 isArSupported = false
                 return
             }
-
-            when (ArCoreApk.getInstance().requestInstall(context as ComponentActivity, true)) {
+            val activity = context.findComponentActivity() ?: run {
+                isArSupported = false
+                return
+            }
+            when (ArCoreApk.getInstance().requestInstall(activity, true)) {
                 ArCoreApk.InstallStatus.INSTALLED -> {
                     session = Session(context)
                 }
@@ -98,8 +131,9 @@ private fun ARCoreContainer(viewModel: ExperimentARViewModel, onBack: () -> Unit
             }
         } catch (e: UnavailableException) {
             isArSupported = false
-            Toast.makeText(context, "AR not supported, switching to 3D mode", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
+            Toast.makeText(context, "Mod 3D interactiv activat (ARCore indisponibil)", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            Timber.w(t, "ARCore install check failed, using 3D fallback")
             isArSupported = false
         }
     }
@@ -117,113 +151,64 @@ private fun ARCoreContainer(viewModel: ExperimentARViewModel, onBack: () -> Unit
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             factory = { ctx ->
-                GLSurfaceView(ctx).apply {
-                    preserveEGLContextOnPause = true
-                    setEGLContextClientVersion(3)
-                    setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-
+                SurfaceView(ctx).apply {
                     val newRenderer = ExperimentARRenderer(ctx, this)
                     renderer = newRenderer
-                    glSurfaceView = this
-
-                    setRenderer(object : GLSurfaceView.Renderer {
-                        override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
-                            renderer?.onSurfaceCreated(holder.surface)
-                        }
-
-                        override fun onSurfaceChanged(gl: javax.microedition.khronos.opengles.GL10?, width: Int, height: Int) {
-                            renderer?.onSurfaceChanged(width, height)
-                        }
-
-                        override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
-                            val localRenderer = renderer ?: return
-                            val localSession = session
-
-                            if (localSession != null) {
-                                try {
-                                    val frame = localSession.update()
-                                    
-                                    queuedSingleTaps.poll()?.let { tap ->
-                                        if (frame.camera.trackingState == TrackingState.TRACKING) {
-                                            val remainingLabels = uiState.remainingLabels
-                                            if (remainingLabels.isNotEmpty()) {
-                                                for (hit in frame.hitTest(tap)) {
-                                                    val trackable = hit.trackable
-                                                    if (trackable is Plane && trackable.isPoseInPolygon(hit.hitPose)) {
-                                                        val anchor = hit.createAnchor()
-                                                        localRenderer.addLabel(anchor)
-                                                        viewModel.onLabelPlaced(remainingLabels.first())
-                                                        break
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    localRenderer.render(frame)
-                                } catch (e: CameraNotAvailableException) {
-                                    localRenderer.renderFallback(System.nanoTime())
-                                }
-                            } else {
-                                // Fallback to 3D mode without ARCore
-                                localRenderer.renderFallback(System.nanoTime())
-                                
-                                // Auto-place first label in 3D mode if needed for demo
-                                queuedSingleTaps.poll()?.let {
-                                    if (uiState.remainingLabels.isNotEmpty()) {
-                                        localRenderer.addLabelAtDefault()
-                                        viewModel.onLabelPlaced(uiState.remainingLabels.first())
-                                    }
-                                }
-                            }
-                        }
-                    })
-                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                     setOnTouchListener { _, event -> gestureDetector.onTouchEvent(event) }
                 }
             },
             modifier = Modifier.fillMaxSize()
         )
 
-        // ACTIVATE 'onBack': Adăugăm un buton de back vizibil peste vizualizarea AR
         IconButton(
             onClick = onBack,
             modifier = Modifier
                 .padding(16.dp)
                 .align(Alignment.TopStart)
-                .background(Color.Black.copy(alpha = 0.4f), CircleShape)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
         ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, hasCameraPermission) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    if (session == null && isArSupported) {
+                    isRunning = true
+                    if (hasCameraPermission && session == null && isArSupported) {
                         requestArCoreInstallation()
                     }
                     try {
                         session?.resume()
-                    } catch (e: CameraNotAvailableException) {
+                    } catch (_: Throwable) {
                         session = null
                     }
-                    glSurfaceView?.onResume()
+                    choreographer.postFrameCallback(frameCallback)
                 }
                 Lifecycle.Event.ON_PAUSE -> {
-                    glSurfaceView?.onPause()
-                    session?.pause()
-                }
-                Lifecycle.Event.ON_DESTROY -> {
-                    session?.close()
-                    session = null
+                    isRunning = false
+                    choreographer.removeFrameCallback(frameCallback)
+                    try {
+                        session?.pause()
+                    } catch (_: Throwable) {
+                    }
                 }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            isRunning = false
+            choreographer.removeFrameCallback(frameCallback)
             lifecycleOwner.lifecycle.removeObserver(observer)
+            renderer?.destroy()
+            renderer = null
+            try {
+                session?.close()
+            } catch (_: Throwable) {
+            }
+            session = null
         }
     }
 }

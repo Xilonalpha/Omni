@@ -59,6 +59,9 @@ class MainRepository @Inject constructor(
     suspend fun getAllScansSortedByDateDesc(): List<ScanHistory> =
         scanHistoryDao.getAllScansSortedByDateDescSync()
 
+    suspend fun saveScanHistory(scan: ScanHistory): Long =
+        scanHistoryDao.insert(scan)
+
     suspend fun getChemicalAnalysis(chemicalName: String): AnalysisResult {
         val (score, alternatives) = greenChemistryService.analyzeSubstance(chemicalName, "")
         return AnalysisResult(chemicalName, score, alternatives)

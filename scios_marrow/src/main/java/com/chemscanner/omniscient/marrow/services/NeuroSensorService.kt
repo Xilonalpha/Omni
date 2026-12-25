@@ -9,6 +9,7 @@ import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,16 +17,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
- * NEURO SENSOR SERVICE v2.0 (KINETIC-NEURAL MAPPING).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Extrapolate Brainwave states from high-frequency micro-tremor analysis.
- * v2.0: ELIMINATED STATIC DATA. Linked to Accelerometer and Gyroscope.
+ * REAL IMU KINETIC & MICRO-TREMOR SENSOR SERVICE v3.0.
+ *
+ * Uses physical Android Accelerometer + Gyroscope only while actively monitored
+ * (no permanent SENSOR_DELAY_FASTEST battery drain in init).
+ * Preserves BrainWaveState compatibility fields mapped honestly from physical IMU stability/jitter.
  */
 @Singleton
 class NeuroSensorService @Inject constructor(
@@ -39,94 +41,157 @@ class NeuroSensorService @Inject constructor(
     private val accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
 
-    private val _brainState = MutableStateFlow(BrainWaveState())
+    private val _brainState = MutableStateFlow(
+        BrainWaveState(
+            hasAccelerometer = accelSensor != null,
+            hasGyroscope = gyroSensor != null
+        )
+    )
     val brainState: StateFlow<BrainWaveState> = _brainState.asStateFlow()
 
-    // Buffers for stability analysis
-    private var lastAccelX = 0f
-    private var lastAccelY = 0f
-    private var movementEnergy = 0f
+    @Volatile private var isMonitoring = false
+    private var loopJob: Job? = null
+
+    @Volatile private var ax = 0f
+    @Volatile private var ay = 0f
+    @Volatile private var az = 9.81f
+    @Volatile private var gx = 0f
+    @Volatile private var gy = 0f
+    @Volatile private var gz = 0f
+
+    // High-pass gravity estimator for linear micro-tremor
+    private var gravityX = 0f
+    private var gravityY = 0f
+    private var gravityZ = 9.81f
+    private val tremorWindow = ArrayDeque<Float>(30)
+    private val windowLock = Any()
 
     data class BrainWaveState(
-        val alpha: Float = 0.5f, // Calm / Focus
-        val beta: Float = 0.3f,  // Active / Processing
-        val gamma: Float = 0.1f, // High Insight / Hyper-activity
-        val delta: Float = 0.1f, // Deep / Stability
-        val coherence: Float = 0.9f,
-        val commandX: Float = 0f, // Mapped from tremor
-        val commandY: Float = 0f  // Mapped from tremor
+        val alpha: Float = 0.0f, // Stability index (1.0 = steady, 0.0 = high motion)
+        val beta: Float = 0.0f,  // Normalized kinetic activity
+        val gamma: Float = 0.0f, // High-frequency peak tremor ratio
+        val delta: Float = 1.0f, // Low-motion baseline
+        val coherence: Float = 0.0f,
+        val commandX: Float = 0f, // Normalized tilt X (-1..1)
+        val commandY: Float = 0f, // Normalized tilt Y (-1..1)
+        // Real physical IMU telemetry
+        val accelX: Float = 0f,
+        val accelY: Float = 0f,
+        val accelZ: Float = 9.81f,
+        val gyroMagnitudeRadS: Float = 0f,
+        val tremorRmsMs2: Float = 0f,
+        val tiltXDeg: Float = 0f,
+        val tiltYDeg: Float = 0f,
+        val hasAccelerometer: Boolean = false,
+        val hasGyroscope: Boolean = false,
+        val isStreaming: Boolean = false
     )
 
-    init {
-        accelSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
-        gyroSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
-        startNeuroProcessingLoop()
-    }
+    fun startMonitoring() {
+        if (isMonitoring) return
+        isMonitoring = true
+        accelSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        gyroSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
 
-    private fun startNeuroProcessingLoop() {
-        scope.launch {
-            while (isActive) {
-                delay(100) // Procesăm mai rapid pentru control fluid (0.1s)
-                
-                // ANALIZĂ DETERMINISTĂ:
-                val alpha = (1.0f - (movementEnergy * 2f)).coerceIn(0.1f, 0.95f)
-                val beta = (movementEnergy * 1.5f).coerceIn(0.1f, 0.8f)
-                val gamma = (movementEnergy * 4f).coerceIn(0.05f, 0.9f)
-                val coherence = globalKnowledge.bioSyncFactor.value
+        loopJob?.cancel()
+        loopJob = scope.launch {
+            while (isActive && isMonitoring) {
+                delay(50) // 20 Hz UI telemetry update
 
-                // Mapăm tremurul în comenzi relative (simulate ca telekinezie)
-                val cmdX = (lastAccelX * 0.5f).coerceIn(-1f, 1f)
-                val cmdY = (lastAccelY * 0.5f).coerceIn(-1f, 1f)
+                val rms = synchronized(windowLock) {
+                    if (tremorWindow.isEmpty()) 0f
+                    else {
+                        var sumSq = 0.0
+                        for (v in tremorWindow) sumSq += v * v
+                        sqrt(sumSq / tremorWindow.size).toFloat()
+                    }
+                }
+
+                val gyroMag = sqrt((gx * gx + gy * gy + gz * gz).toDouble()).toFloat()
+
+                // Real 2D tilt angle in degrees from gravity vector
+                val tiltX = Math.toDegrees(atan2(-ax.toDouble(), az.toDouble())).toFloat().coerceIn(-90f, 90f)
+                val tiltY = Math.toDegrees(atan2(ay.toDouble(), az.toDouble())).toFloat().coerceIn(-90f, 90f)
+
+                val stability = (1.0f - (rms / 2.5f)).coerceIn(0f, 1f)
+                val activity = (rms / 2.5f).coerceIn(0f, 1f)
+                val angularActivity = (gyroMag / 3.0f).coerceIn(0f, 1f)
 
                 val newState = BrainWaveState(
-                    alpha = alpha,
-                    beta = beta,
-                    gamma = gamma,
-                    delta = (1.0f - gamma).coerceIn(0.1f, 0.9f),
-                    coherence = coherence,
-                    commandX = cmdX,
-                    commandY = cmdY
+                    alpha = stability,
+                    beta = activity,
+                    gamma = angularActivity,
+                    delta = (1.0f - angularActivity).coerceIn(0f, 1f),
+                    coherence = stability,
+                    commandX = (tiltX / 45f).coerceIn(-1f, 1f),
+                    commandY = (tiltY / 45f).coerceIn(-1f, 1f),
+                    accelX = ax,
+                    accelY = ay,
+                    accelZ = az,
+                    gyroMagnitudeRadS = gyroMag,
+                    tremorRmsMs2 = rms,
+                    tiltXDeg = tiltX,
+                    tiltYDeg = tiltY,
+                    hasAccelerometer = accelSensor != null,
+                    hasGyroscope = gyroSensor != null,
+                    isStreaming = true
                 )
-
                 _brainState.value = newState
 
-                // ACTIVARE brainState: Verificăm starea activă pentru sincronizare
-                if (brainState.value.alpha > 0.1f) {
-                    Timber.v("Neuro: Flux cerebral activ corelat.")
-                }
-                
-                // Actualizăm repository-ul global pentru ca ANA să "simtă" starea neurală
                 globalKnowledge.updateBrainActivity(
                     com.chemscanner.omniscient.marrow.repository.BrainActivity(
-                        alpha = alpha,
-                        beta = beta,
-                        gamma = gamma,
+                        alpha = stability,
+                        beta = activity,
+                        gamma = angularActivity,
                         delta = newState.delta,
-                        focusScore = alpha * coherence,
+                        focusScore = stability,
                         timestamp = System.currentTimeMillis()
                     )
                 )
-
-                // Resetăm energia treptat
-                movementEnergy *= 0.7f
             }
         }
     }
 
+    fun stopMonitoring() {
+        isMonitoring = false
+        loopJob?.cancel()
+        loopJob = null
+        sensorManager.unregisterListener(this)
+        _brainState.value = _brainState.value.copy(isStreaming = false)
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            val dx = abs(event.values[0] - lastAccelX)
-            val dy = abs(event.values[1] - lastAccelY)
-            movementEnergy += (dx + dy)
-            lastAccelX = event.values[0]
-            lastAccelY = event.values[1]
+        when (event.sensor.type) {
+            Sensor.TYPE_ACCELEROMETER -> {
+                ax = event.values[0]
+                ay = event.values[1]
+                az = event.values[2]
+
+                // Low-pass filter for gravity, high-pass residual = real linear acceleration / tremor
+                val alphaFilter = 0.85f
+                gravityX = alphaFilter * gravityX + (1f - alphaFilter) * ax
+                gravityY = alphaFilter * gravityY + (1f - alphaFilter) * ay
+                gravityZ = alphaFilter * gravityZ + (1f - alphaFilter) * az
+
+                val linX = ax - gravityX
+                val linY = ay - gravityY
+                val linZ = az - gravityZ
+                val linMag = sqrt((linX * linX + linY * linY + linZ * linZ).toDouble()).toFloat()
+
+                synchronized(windowLock) {
+                    if (tremorWindow.size >= 25) tremorWindow.removeFirst()
+                    tremorWindow.addLast(linMag)
+                }
+            }
+            Sensor.TYPE_GYROSCOPE -> {
+                gx = event.values[0]
+                gy = event.values[1]
+                gz = event.values[2]
+            }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    /**
-     * Legacy support for the flow-based UI components.
-     */
     fun getBrainWaveStream() = _brainState
 }

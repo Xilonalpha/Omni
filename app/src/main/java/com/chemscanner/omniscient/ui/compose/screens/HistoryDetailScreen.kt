@@ -83,49 +83,51 @@ fun HistoryDetailContent(scan: ScanHistory) {
         contentPadding = PaddingValues(16.dp)
     ) {
         item {
-            AsyncImage(
-                model = scan.imagePath,
-                contentDescription = "Scanned Image",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            if (!scan.imagePath.isNullOrBlank()) {
+                AsyncImage(
+                    model = scan.imagePath,
+                    contentDescription = "Scanned Image",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
             Text(scan.chemicalName, style = MaterialTheme.typography.headlineSmall)
-            Text(scan.chemicalFormula, style = MaterialTheme.typography.titleMedium)
+            if (scan.chemicalFormula.isNotBlank()) {
+                Text(scan.chemicalFormula, style = MaterialTheme.typography.titleMedium)
+            }
             Spacer(modifier = Modifier.height(16.dp))
         }
 
-        item {
-            Row {
-                Button(onClick = { 
-                    if (!scan.smilesNotation.isNullOrBlank()) {
+        if (!scan.smilesNotation.isNullOrBlank()) {
+            item {
+                Row {
+                    Button(onClick = {
                         val intent = Intent(context, MoleculeViewActivity::class.java).apply {
                             putExtra("SMILES_STRING", scan.smilesNotation)
                         }
                         context.startActivity(intent)
-                    } else {
-                        Toast.makeText(context, "SMILES notation not available for 3D model.", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text(stringResource(R.string.detail_view_3d_button))
                     }
-                }) {
-                    Text(stringResource(R.string.detail_view_3d_button))
                 }
+                Spacer(modifier = Modifier.height(24.dp))
             }
-            Spacer(modifier = Modifier.height(24.dp))
         }
 
-        item {
-            Text(
-                stringResource(R.string.detail_sustainability_score_label),
-                style = MaterialTheme.typography.titleMedium, 
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            val score = scan.sustainabilityScore
-            if (score != null) {
+        val score = scan.sustainabilityScore
+        if (score != null) {
+            item {
+                Text(
+                    stringResource(R.string.detail_sustainability_score_label),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 SustainabilityChart(score = score)
+                Spacer(modifier = Modifier.height(24.dp))
             }
-            Spacer(modifier = Modifier.height(24.dp))
         }
         
         item {

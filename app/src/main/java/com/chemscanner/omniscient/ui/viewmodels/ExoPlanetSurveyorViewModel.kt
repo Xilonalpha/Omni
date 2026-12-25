@@ -95,8 +95,24 @@ class ExoPlanetSurveyorViewModel @Inject constructor(
                     )
 
                     savePlanetToDb(planet)
-                    _uiState.update { it.copy(detectedPlanets = listOf(planet) + it.detectedPlanets, isScanning = false, aiAnalysis = analysis) }
+                    _uiState.update { state ->
+                        val updatedList = listOf(planet) + state.detectedPlanets.filterNot { it.name == planet.name }
+                        state.copy(
+                            detectedPlanets = updatedList,
+                            isScanning = false,
+                            scanProgress = 1f,
+                            aiAnalysis = analysis
+                        )
+                    }
                     ttsService.speak("Descoperire validată: ${candidate.name}.")
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            scanProgress = 0f,
+                            aiAnalysis = "Nu s-a putut prelua un candidat din NASA Exoplanet Archive. Verifică conexiunea la internet și încearcă din nou."
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isScanning = false, aiAnalysis = "Eroare: ${e.message}") }
@@ -105,13 +121,22 @@ class ExoPlanetSurveyorViewModel @Inject constructor(
     }
 
     /**
-     * RESTORED: Bridge for Activity
+     * Refreshes the live NASA Exoplanet Archive candidate pool across a new sky sector.
      */
     fun syncWithNasa() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isSyncing = true, aiAnalysis = "Sincronizare cu NASA...") }
-            delay(2000)
-            _uiState.update { it.copy(isSyncing = false, aiAnalysis = "Sincronizare completă.") }
+            _uiState.update { it.copy(isSyncing = true, aiAnalysis = "Sincronizare catalog NASA Exoplanet Archive...") }
+            val count = exoDiscoveryService.refreshNasaCatalog()
+            _uiState.update {
+                it.copy(
+                    isSyncing = false,
+                    aiAnalysis = if (count > 0) {
+                        "Catalog NASA sincronizat: $count exoplanete reale pregătite în sectorul curent. Apasă Scan pentru următorul candidat."
+                    } else {
+                        "Sincronizarea cu NASA Exoplanet Archive a eșuat. Verifică conexiunea la internet."
+                    }
+                )
+            }
         }
     }
 

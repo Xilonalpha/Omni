@@ -28,26 +28,32 @@ class ScanForegroundService : Service() {
         createNotificationChannel()
         val notification = buildNotification()
         
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val hasCameraPermission = ContextCompat.checkSelfPermission(
-                this, Manifest.permission.CAMERA
-            ) == PackageManager.PERMISSION_GRANTED
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val hasCameraPermission = ContextCompat.checkSelfPermission(
+                    this, Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
 
-            if (hasCameraPermission) {
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-                )
+                if (hasCameraPermission) {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                    )
+                } else {
+                    Timber.w("ScanForegroundService lacks CAMERA permission on API 34+, stopping")
+                    try {
+                        startForeground(NOTIFICATION_ID, notification)
+                    } finally {
+                        stopSelf()
+                    }
+                }
             } else {
-                Timber.e("ScanForegroundService started but lacks CAMERA permission for API 34+")
-                // On API 34+, starting a camera FGS without permission throws SecurityException.
-                // We might need to stop the service or start without camera type if possible.
-                stopSelf()
+                startForeground(NOTIFICATION_ID, notification)
             }
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        } catch (t: Throwable) {
+            Timber.e(t, "ScanForegroundService failed to start foreground")
         }
     }
 

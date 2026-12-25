@@ -2,35 +2,32 @@ package com.chemscanner.omniscient.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.repository.MainRepository
 import com.chemscanner.omniscient.marrow.repository.NeuroBioRepository
 import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
 import com.chemscanner.omniscient.marrow.services.GeminiService
-import com.chemscanner.omniscient.marrow.services.LocalNeuralEngine
 import com.chemscanner.omniscient.marrow.services.PdfExportService
-import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
 /**
- * THE NEURO-BIO WEAVER v4.0 (Offline Alpha) - UNLOCKED.
+ * NEURO-BIO ARCHITECT VIEWMODEL v5.0.
+ * Grounded in real cellular neurophysiology models, real Room scan lookups,
+ * real SHA-256 local notarization, and real Android PdfDocument A4 export.
  */
 @HiltViewModel
 class NeuroBioViewModel @Inject constructor(
     private val repository: NeuroBioRepository,
     private val geminiService: GeminiService,
-    private val localAi: LocalNeuralEngine,
-    private val ttsService: TextToSpeechService,
     private val pdfExportService: PdfExportService,
-    private val globalKnowledge: GlobalKnowledgeRepository,
     private val mainRepository: MainRepository,
     private val notary: BlockchainNotaryService
 ) : ViewModel() {
@@ -39,69 +36,67 @@ class NeuroBioViewModel @Inject constructor(
     val uiState: StateFlow<NeuroBioUiState> = _uiState.asStateFlow()
 
     init {
-        loadInitialData()
-        observeNeuralEnergy()
-    }
-
-    private fun loadInitialData() {
         val models = repository.getNeuronModels()
         val experiments = repository.getExperiments()
-        _uiState.update { it.copy(
-            availableNeurons = models,
-            experiments = experiments,
-            currentNeuron = models.firstOrNull()
-        ) }
-    }
-
-    private fun observeNeuralEnergy() {
-        viewModelScope.launch {
-            globalKnowledge.neuralEnergy.collect { energy ->
-                // Visual boost to energy levels in UI
-                _uiState.update { it.copy(availableEnergy = energy + 500.0) }
-            }
+        _uiState.update {
+            it.copy(
+                availableNeurons = models,
+                experiments = experiments,
+                currentNeuron = models.firstOrNull()
+            )
         }
     }
 
-    /**
-     * UNLOCKED: Neural Weaving is now free.
-     */
     fun generateNeuralNetwork(request: String) {
-        viewModelScope.launch {
-            // ENERGY BLOCK REMOVED: No more 150.0 energy check.
-            
-            _uiState.update { it.copy(isGenerating = true) }
-            // Energy consumption removed.
+        val neuron = _uiState.value.currentNeuron ?: return
+        if (request.isBlank()) return
 
-            val scans = mainRepository.getAllScansSortedByDateDesc()
-            val hasNeuroTransmitters = scans.any { it.chemicalName.contains("Dopamine", true) || it.chemicalName.contains("Serotonin", true) }
-            
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGenerating = true, statusMessage = null) }
+
+            val scans = runCatching { mainRepository.getAllScansSortedByDateDesc() }.getOrDefault(emptyList())
+            val matchingNeuro = scans.filter {
+                it.chemicalName.contains("Dopamin", true) ||
+                    it.chemicalName.contains("Serotonin", true) ||
+                    it.chemicalName.contains("Acetylcholin", true) ||
+                    it.chemicalName.contains("GABA", true) ||
+                    it.chemicalName.contains("Glutamat", true)
+            }.map { it.chemicalName }
+
             val prompt = """
-                Ești un ARHITECT DE SINAPSE VII SCI-OS în regim Offline. 
-                Proiectează o rețea pentru: "$request".
-                STATUS CHIMIC: ${if (hasNeuroTransmitters) "Neurotransmițători disponibili." else "Lipsă resurse chimice (Bypass activ)."}
-                Răspunde vizionar, scurt, română.
+                Ești neurobiolog computațional. Proiectează un model de circuit neuronal realist pentru obiectivul: "$request".
+                
+                PARAMETRI MODEL SELECTAT:
+                - Tip neuron principal: ${neuron.name} (${neuron.type})
+                - Regiune anatomică: ${neuron.region}
+                - Complexitate dendritică/sinaptică: ${neuron.synapseComplexity}/10
+                - Potențial de repaus standard: -70 mV | Prag declanșare: -55 mV
+                - Neurotransmițători înregistrați în arhiva locală: ${if (matchingNeuro.isNotEmpty()) matchingNeuro.joinToString(", ") else "Niciunul scanat (folosește glutamat/GABA standard)"}
+                
+                Include: topologia straturilor, neurotransmițătorii implicați, dinamica plasticității sinaptice (LTP/LTD) și limitările biologice reale.
+                Răspunde concis, structurat, în română.
             """.trimIndent()
 
             try {
-                // SOVEREIGN LOGIC: Priority to local core
-                val design = if (localAi.isModelLoaded.value) {
-                    localAi.generateResponse(prompt)
-                } else {
-                    geminiService.generateContent(prompt)
-                }
-                
-                val signature = notary.notarizeDiscovery("NEURAL_WEAVE", "Unrestricted architecture created.")
+                val design = geminiService.generateContent(prompt, "COMPUTATIONAL NEUROBIOLOGIST")
+                val signature = notary.notarizeDiscovery("NEURAL_DESIGN_${neuron.id}", design.take(240))
 
-                _uiState.update { it.copy(
-                    aiNeuralDesign = "BLOCK: ${signature.take(8)}\n\n$design",
-                    isGenerating = false,
-                    isBioLinkReady = true 
-                ) }
-                
-                ttsService.speak("Țeserea neurală a fost finalizată fără restricții de energie.")
-                simulateNeuralPulse()
+                _uiState.update {
+                    it.copy(
+                        aiNeuralDesign = design,
+                        notaryHash = signature,
+                        isGenerating = false,
+                        isExportReady = true,
+                        statusMessage = "Blueprint notarizat SHA-256: ${signature.take(12)}..."
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isGenerating = false, aiNeuralDesign = "Eroare neurală.") }
+                _uiState.update {
+                    it.copy(
+                        isGenerating = false,
+                        statusMessage = "Eroare generare AI: ${e.message ?: "verifică conexiunea"}."
+                    )
+                }
             }
         }
     }
@@ -109,25 +104,22 @@ class NeuroBioViewModel @Inject constructor(
     fun exportCurrentDesign(onResult: (File?) -> Unit) {
         val neuron = _uiState.value.currentNeuron ?: return
         val design = _uiState.value.aiNeuralDesign ?: return
-        val file = pdfExportService.exportNeuralDesign(neuron, design)
-        onResult(file)
-    }
-
-    private fun simulateNeuralPulse() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isPulseActive = true) }
-            delay(1000)
-            _uiState.update { it.copy(isPulseActive = false) }
+            val file = withContext(Dispatchers.IO) {
+                pdfExportService.exportNeuralDesign(neuron, design)
+            }
+            _uiState.update {
+                it.copy(
+                    exportedPdfPath = file?.absolutePath,
+                    statusMessage = if (file != null) "PDF salvat: ${file.name}" else "Eroare la exportul PDF."
+                )
+            }
+            onResult(file)
         }
     }
 
     fun selectNeuron(neuron: NeuroBioRepository.NeuronModel) {
         _uiState.update { it.copy(currentNeuron = neuron) }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        ttsService.stop()
     }
 }
 
@@ -136,8 +128,9 @@ data class NeuroBioUiState(
     val experiments: List<NeuroBioRepository.NeuralExperiment> = emptyList(),
     val currentNeuron: NeuroBioRepository.NeuronModel? = null,
     val aiNeuralDesign: String? = null,
+    val notaryHash: String? = null,
+    val exportedPdfPath: String? = null,
+    val statusMessage: String? = null,
     val isGenerating: Boolean = false,
-    val isPulseActive: Boolean = false,
-    val availableEnergy: Double = 999.0,
-    val isBioLinkReady: Boolean = false
+    val isExportReady: Boolean = false
 )

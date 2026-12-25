@@ -5,30 +5,27 @@ import androidx.lifecycle.viewModelScope
 import com.chemscanner.omniscient.marrow.repository.BlackHoleRepository
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
-import com.chemscanner.omniscient.marrow.utils.XilonProfManager
 import com.chemscanner.omniscient.marrow.services.GeminiService
-import com.chemscanner.omniscient.marrow.services.HapticFeedbackService
 import com.chemscanner.omniscient.marrow.services.TextToSpeechService
+import com.chemscanner.omniscient.marrow.utils.XilonProfManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * BLACK HOLE DYNAMICS v5.0 (OMEGA SYNC).
- * RESTORED IDENTITY: ANA ISTLA.
- * PURIFIED: Integrated Akasha Notarization and XilonProf Journaling.
+ * BLACK HOLE DYNAMICS — Real Schwarzschild General Relativity Calculator.
+ * Removes fake biometric entanglement & slider TTS spam; both stellar mass (M☉)
+ * and observer orbital distance (r / r_s) are directly controlled by the user.
  */
 @HiltViewModel
 class BlackHoleViewModel @Inject constructor(
     private val repository: BlackHoleRepository,
     private val globalKnowledge: GlobalKnowledgeRepository,
     private val geminiService: GeminiService,
-    private val hapticService: HapticFeedbackService,
     private val ttsService: TextToSpeechService,
     private val blockchainNotary: BlockchainNotaryService,
     private val xilonProf: XilonProfManager
@@ -38,82 +35,98 @@ class BlackHoleViewModel @Inject constructor(
     val uiState: StateFlow<BlackHoleUiState> = _uiState.asStateFlow()
 
     init {
-        observeBiometricEntanglement()
-        calculateInitialMetrics(10.0) 
+        recompute(massSolar = 10.0, distanceRatioRs = 3.5)
     }
 
-    private fun calculateInitialMetrics(mass: Double) {
-        val metrics = repository.calculateMetrics(mass)
-        _uiState.update { it.copy(metrics = metrics, currentMass = mass) }
-    }
-
-    private fun observeBiometricEntanglement() {
-        viewModelScope.launch {
-            globalKnowledge.userVitality.collectLatest { vitals ->
-                val metrics = _uiState.value.metrics ?: return@collectLatest
-                val resonance = 1.0f - vitals.stressLevel
-                val safeDistance = metrics.schwarzschildRadiusKm * 5.0
-                val targetDistance = safeDistance * (1.0 - resonance.toDouble()).coerceIn(0.01, 1.0)
-                
-                val dilation = repository.calculateTimeDilation(_uiState.value.currentMass, targetDistance)
-                
-                _uiState.update { it.copy(
-                    currentDistanceKm = targetDistance,
-                    timeDilation = dilation.dilationFactor,
-                    currentHeartRate = vitals.heartRate
-                ) }
-
-                if (dilation.dilationFactor < 0.2) {
-                    hapticService.neuralPulse(0.9f)
-                }
-            }
+    private fun recompute(massSolar: Double, distanceRatioRs: Double) {
+        val metrics = repository.calculateMetrics(massSolar)
+        val observer = repository.calculateTimeDilation(massSolar, distanceRatioRs)
+        _uiState.update {
+            it.copy(
+                metrics = metrics,
+                observer = observer,
+                currentMass = massSolar,
+                distanceRatioRs = distanceRatioRs,
+                currentDistanceKm = observer.rKm,
+                timeDilation = observer.dilationFactor
+            )
         }
     }
 
     fun updateMass(newMass: Double) {
-        val metrics = repository.calculateMetrics(newMass)
-        _uiState.update { it.copy(metrics = metrics, currentMass = newMass) }
-        ttsService.speak("Masă stelară ajustată la $newMass mase solare. Recalculez orizontul.")
+        val clamped = newMass.coerceIn(1.0, 100.0)
+        recompute(clamped, _uiState.value.distanceRatioRs)
+    }
+
+    fun updateDistanceRatio(newRatioRs: Double) {
+        val clamped = newRatioRs.coerceIn(1.05, 20.0)
+        recompute(_uiState.value.currentMass, clamped)
     }
 
     fun requestAiDeepAnalysis() {
         val state = _uiState.value
         val metrics = state.metrics ?: return
-        
+        val obs = state.observer ?: return
+
         viewModelScope.launch {
             _uiState.update { it.copy(isAiAnalyzing = true) }
-            
+
             val prompt = """
-                Ești ANA ISTLA. Analiză din orizontul evenimentelor.
-                DATE: Masă ${state.currentMass} Solar, Radius ${String.format("%.2f", metrics.schwarzschildRadiusKm)}km, 
-                Dilatare Timp la distanța actuală: ${String.format("%.4f", state.timeDilation)}.
-                SARCINĂ: Oferă un raport vizionar despre stabilitatea acestei singularități.
+                [ANALIZĂ RELATIVITATE GENERALĂ — GAURĂ NEAGRĂ SCHWARZSCHILD]
+                Masă: ${"%.1f".format(state.currentMass)} M☉
+                Rază Schwarzschild r_s: ${"%.2f".format(metrics.schwarzschildRadiusKm)} km
+                Sferă Fotonică (1.5 r_s): ${"%.2f".format(metrics.photonSphereKm)} km | ISCO (3 r_s): ${"%.2f".format(metrics.iscoKm)} km
+                Temperatură Hawking: ${"%.3E".format(metrics.hawkingTemperatureK)} K
+                Distanță observator: ${"%.2f".format(obs.distanceRatioRs)} r_s (${"%.2f".format(obs.rKm)} km)
+                Factor dilatare temporală (dτ/dt): ${"%.5f".format(obs.dilationFactor)}
+                Viteză de evadare: ${"%.3f".format(obs.escapeVelocityFractionC)} c
+                Accelerație mareică pe 1 m: ${"%.2E".format(obs.tidalAccelerationGPerMeter)} g
+                Regim: ${obs.orbitalRegime}
+
+                Oferă o analiză astrofizică riguroasă în limba română explicând ce simte un observator la această distanță față de orizontul evenimentelor (dilatarea timpului, redshift gravitațional, forțe mareice și stabilitate orbitală).
             """.trimIndent()
 
             try {
-                val analysis = geminiService.generateContent(prompt)
-                
-                // OMEGA PURIFICATION: Double Anchoring
-                val blockHash = blockchainNotary.notarizeDiscovery("SINGULARITY_ANALYSIS", "Mass:${state.currentMass}|Dilation:${state.timeDilation}")
-                xilonProf.recordDiscovery("BLACK_HOLE_LAB", "Analysis: $analysis | Sealed: ${blockHash.take(8)}", 5)
-                
+                val analysis = geminiService.generateContent(prompt, "ANA - FIZICIAN RELATIVIST")
+                val isError = analysis.startsWith("Eroare", ignoreCase = true) ||
+                    analysis.startsWith("Error", ignoreCase = true) ||
+                    analysis.contains("API Key", ignoreCase = true)
+
                 _uiState.update { it.copy(aiAnalysis = analysis, isAiAnalyzing = false) }
-                ttsService.speak(analysis)
-                
-                globalKnowledge.logEvent("LAB", "Singularity Data sealed in Akasha.", 5)
+
+                if (!isError) {
+                    val blockHash = blockchainNotary.notarizeDiscovery(
+                        "SINGULARITY_ANALYSIS",
+                        "Mass:${"%.1f".format(state.currentMass)}Msun|r:${"%.2f".format(obs.distanceRatioRs)}rs|Dilation:${"%.4f".format(obs.dilationFactor)}"
+                    )
+                    xilonProf.recordDiscovery("BLACK_HOLE_LAB", "Mass ${"%.1f".format(state.currentMass)} Msun | Sealed: ${blockHash.take(8)}", 4)
+                    globalKnowledge.logEvent("BLACK_HOLE", "Relativistic analysis for ${"%.1f".format(state.currentMass)} M☉ @ ${"%.2f".format(obs.distanceRatioRs)} r_s", 3)
+                    ttsService.speak("Analiză relativistă finalizată.")
+                }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isAiAnalyzing = false, aiAnalysis = "Eroare de sinteză gravitațională.") }
+                _uiState.update {
+                    it.copy(
+                        isAiAnalyzing = false,
+                        aiAnalysis = "Eroare comunicare AI: ${e.message ?: "necunoscută"}"
+                    )
+                }
             }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ttsService.stop()
     }
 }
 
 data class BlackHoleUiState(
     val metrics: BlackHoleRepository.BlackHoleMetrics? = null,
+    val observer: BlackHoleRepository.TimeDilationResult? = null,
     val currentMass: Double = 10.0,
+    val distanceRatioRs: Double = 3.5,
     val currentDistanceKm: Double = 0.0,
     val timeDilation: Double = 1.0,
-    val currentHeartRate: Int = 0,
     val aiAnalysis: String? = null,
     val isAiAnalyzing: Boolean = false
 )

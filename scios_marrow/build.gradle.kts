@@ -9,10 +9,14 @@ plugins {
     id("kotlin-parcelize")
 }
 
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localProperties.load(FileInputStream(localPropertiesFile))
+val envProperties = Properties()
+val envFile = rootProject.file(".env")
+if (envFile.exists()) {
+    envProperties.load(FileInputStream(envFile))
+}
+
+fun getProp(key: String): String {
+    return System.getenv(key) ?: envProperties.getProperty(key) ?: ""
 }
 
 android {
@@ -24,20 +28,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
 
-        // --- MAPARE CORECTĂ A CHEILOR DIN local.properties ---
-        val geminiKey1 = localProperties.getProperty("GEMINI_API_KEY") ?: ""
-        val geminiKey2 = localProperties.getProperty("GEMINI_API_KEY_SECONDARY") ?: ""
-        val geminiKey3 = localProperties.getProperty("GEMINI_API_KEY_TERTIARY") ?: ""
-
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey1\"")
-        buildConfigField("String", "GEMINI_API_KEY_2", "\"$geminiKey2\"")
-        buildConfigField("String", "GEMINI_API_KEY_3", "\"$geminiKey3\"")
-
-        buildConfigField("String", "OPENAI_API_KEY", "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\"")
-        buildConfigField("String", "NVIDIA_API_KEY", "\"${localProperties.getProperty("NVIDIA_API_KEY") ?: ""}\"")
-        buildConfigField("String", "GROK_API_KEY", "\"${localProperties.getProperty("GROK_API_KEY") ?: ""}\"")
-        buildConfigField("String", "DEEPSEEK_API_KEY", "\"${localProperties.getProperty("DEEPSEEK_API_KEY") ?: ""}\"")
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProperties.getProperty("ANTHROPIC_API_KEY") ?: ""}\"")
+        buildConfigField("String", "NASA_API_KEY", "\"DEMO_KEY\"")
+        buildConfigField("boolean", "FREE_ENGINE_ONLY", "true")
     }
 
     buildTypes {
@@ -77,14 +69,13 @@ dependencies {
     // AR CORE
     implementation("com.google.ar:core:1.47.0")
 
-    // FIREBASE & VERTEX AI (BYPASS ENGINE)
+    // FIREBASE
     implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
     implementation("com.google.firebase:firebase-database-ktx")
     implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-vertexai")
+    // implementation("com.google.firebase:firebase-vertexai") // Removed: paid API replaced by 100% free engine
 
-    // Google AI Client for Gemini
-    api("com.google.ai.client.generativeai:generativeai:0.9.0")
+    // api("com.google.ai.client.generativeai:generativeai:0.9.0") // Removed: paid API key SDK replaced by FreeAiEngine
 
     // Ktor Client
     val ktor_version = "2.3.12"
@@ -96,9 +87,8 @@ dependencies {
 
     // ML KIT
     implementation("com.google.mlkit:face-detection:16.1.7")
-    implementation("com.google.mlkit:translate:17.0.3")
+    // implementation("com.google.mlkit:translate:17.0.3") // Unused
     implementation("com.google.mlkit:image-labeling:17.0.9")
-    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
 
     // LOCATION
     implementation("com.google.android.gms:play-services-location:21.3.0")
@@ -111,9 +101,10 @@ dependencies {
     implementation("androidx.camera:camera-core:$camerax_version")
     implementation("androidx.camera:camera-lifecycle:$camerax_version")
 
-    // TENSORFLOW & ML
-    implementation("com.google.mediapipe:tasks-genai:0.10.20")
+    // TENSORFLOW & NATIVE LLAMA.CPP (GGUF)
+    // implementation("com.google.mediapipe:tasks-genai:0.10.20") // Unused: replaced by native llama.cpp GGUF engine
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    api("net.ladenthin:llama-android:6.0.0")
 
     // CORE
     implementation("androidx.core:core-ktx:1.15.0")

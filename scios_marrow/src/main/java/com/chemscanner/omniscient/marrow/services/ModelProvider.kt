@@ -5,94 +5,82 @@ import kotlinx.coroutines.delay
 import kotlin.math.pow
 
 /**
- * THE MARROW MODEL PROVIDER v5.9 (2026)
+ * THE MARROW FREE MODEL PROVIDER v6.0 (100% ZERO-COST / NO PAID API KEYS)
  * AUTHORITY: ARCHITECT XILON
- * MISSION: Active deployment of Authentic Sovereign Intelligence.
- * 
- * Includește: Intelligent Fallback + Retry Logic + Cost Awareness + Token Estimator
+ * MISSION: Free, keyless AI model routing with $0.00 cost across all providers.
  */
-
 object ModelProvider {
 
-    // ==================== MODELE ACTUALE (Mai 2026) ====================
+    // ==================== MODELE 100% GRATUITE (FĂRĂ API KEY / $0.00) ====================
+    const val FREE_POLLINATIONS_AUTO = "openai"
+    const val FREE_POLLINATIONS_MISTRAL = "mistral"
+    const val FREE_POLLINATIONS_LLAMA = "llama"
+    const val FREE_POLLINATIONS_DEEPSEEK = "deepseek"
+    const val FREE_LLM7_PUBLIC = "llm7-free"
+    const val FREE_LOCAL_OFFLINE = "local-gemma-mlkit"
 
-    const val GEMINI_3_5_FLASH = "gemini-3.5-flash"
-    const val GEMINI_3_1_PRO = "gemini-3.1-pro"
+    // Compatibilitate cu constantele existente (toate mapate pe modele 100% gratuite)
+    const val GEMINI_3_5_FLASH = FREE_POLLINATIONS_AUTO
+    const val GEMINI_3_1_PRO = FREE_POLLINATIONS_DEEPSEEK
+    const val GPT_5_5 = FREE_POLLINATIONS_AUTO
+    const val GPT_5_5_PRO = FREE_POLLINATIONS_AUTO
+    const val GROK_4_3 = FREE_POLLINATIONS_MISTRAL
+    const val CLAUDE_OPUS_4_7 = FREE_POLLINATIONS_AUTO
+    const val CLAUDE_SONNET_4_6 = FREE_POLLINATIONS_AUTO
+    const val LLAMA_4_MAVERICK = FREE_POLLINATIONS_LLAMA
+    const val NEMOTRON_3_SUPER = FREE_POLLINATIONS_LLAMA
+    const val DEEPSEEK_V4_PRO = FREE_POLLINATIONS_DEEPSEEK
 
-    const val GPT_5_5 = "gpt-5.5"
-    const val GPT_5_5_PRO = "gpt-5.5-pro"
+    const val GEMINI_MODEL_NAME = FREE_POLLINATIONS_AUTO
+    const val DEEP_THINK_MODEL_NAME = FREE_POLLINATIONS_DEEPSEEK
+    const val VISION_MODEL_NAME = FREE_POLLINATIONS_AUTO
+    val GEMINI_FALLBACK_MODELS = listOf(
+        FREE_POLLINATIONS_AUTO,
+        FREE_POLLINATIONS_MISTRAL,
+        FREE_POLLINATIONS_LLAMA,
+        FREE_LLM7_PUBLIC,
+        FREE_LOCAL_OFFLINE
+    )
+    const val CLAUDE_3_5_SONNET = FREE_POLLINATIONS_AUTO
+    const val DEEPSEEK_V3 = FREE_POLLINATIONS_DEEPSEEK
+    const val GPT_4O_LATEST = FREE_POLLINATIONS_AUTO
+    const val NVIDIA_NEMOTRON_LATEST = FREE_POLLINATIONS_LLAMA
+    const val GROK_2_LATEST = FREE_POLLINATIONS_MISTRAL
 
-    const val GROK_4_3 = "grok-4.3"
+    const val ACTIVE_SOVEREIGN_PROVIDER = FREE_POLLINATIONS_AUTO
 
-    const val CLAUDE_OPUS_4_7 = "claude-opus-4-7"
-    const val CLAUDE_SONNET_4_6 = "claude-sonnet-4-6"
-
-    const val LLAMA_4_MAVERICK = "llama-4-maverick"
-
-    const val NEMOTRON_3_SUPER = "nvidia/nemotron-3-super"
-    const val DEEPSEEK_V4_PRO = "deepseek-v4-pro"
-
-    const val ACTIVE_SOVEREIGN_PROVIDER = GEMINI_3_5_FLASH
-
-    // ==================== CONFIGURARE RETRY ====================
     private const val MAX_RETRIES = 3
-    private const val BASE_DELAY_MS = 800L
+    private const val BASE_DELAY_MS = 500L
 
-    // ==================== COST PER 1M TOKENS (USD) ====================
+    // Toate modelele sunt 100% GRATUITE ($0.00 / 1M tokens)
     private val modelCostMap = mapOf(
-        GEMINI_3_5_FLASH to 0.35,      // Input / Output ajustat
-        GROK_4_3 to 0.45,
-        DEEPSEEK_V4_PRO to 0.14,
-        LLAMA_4_MAVERICK to 0.40,
-        NEMOTRON_3_SUPER to 0.60,
-        GPT_5_5 to 1.25,
-        GEMINI_3_1_PRO to 1.85,
-        CLAUDE_SONNET_4_6 to 2.10,
-        GPT_5_5_PRO to 12.50,
-        CLAUDE_OPUS_4_7 to 18.75
+        FREE_POLLINATIONS_AUTO to 0.0,
+        FREE_POLLINATIONS_MISTRAL to 0.0,
+        FREE_POLLINATIONS_LLAMA to 0.0,
+        FREE_POLLINATIONS_DEEPSEEK to 0.0,
+        FREE_LLM7_PUBLIC to 0.0,
+        FREE_LOCAL_OFFLINE to 0.0
     )
 
-    // ==================== TOKEN ESTIMATOR ====================
-    /**
-     * Estimare tokens bazată pe caractere + heuristică îmbunătățită
-     */
     fun estimateTokens(text: String): Int {
         if (text.isBlank()) return 0
-        
         val charCount = text.length
         val wordCount = text.split(Regex("\\s+")).size
-        
-        // Heuristică mai precisă: ~4 caractere/token + ajustări pentru cod, limbi etc.
         var tokens = (charCount / 4.0).toInt()
-        tokens += (wordCount / 15)           // bonus pentru structură
-        tokens += (text.count { it in ".,;:!?{}[]()\"'" } / 8) // punctuație
-        
-        // Bonus pentru conținut tehnic/cod
+        tokens += (wordCount / 15)
+        tokens += (text.count { it in ".,;:!?{}[]()\"'" } / 8)
         if (text.contains(Regex("""[{}[\]()=+\-*/<>]"""))) {
             tokens = (tokens * 1.15).toInt()
         }
-        
         return tokens.coerceAtLeast(1)
     }
 
-    /**
-     * Estimare cost complet (input + output estimat)
-     */
     fun estimateCost(
-        modelId: String, 
+        modelId: String,
         inputText: String,
         estimatedOutputTokens: Int? = null
-    ): Double {
-        val inputTokens = estimateTokens(inputText)
-        val outputTokens = estimatedOutputTokens ?: (inputTokens * 0.6).toInt() // estimare output ~60%
-        
-        val costPerMillion = modelCostMap[modelId] ?: 2.0
-        
-        val totalCost = (inputTokens + outputTokens) * costPerMillion / 1_000_000.0
-        return totalCost
-    }
+    ): Double = 0.0
 
-    // Health + Failure tracking
     private val modelHealth = mutableMapOf<String, Boolean>()
     private val failureCount = mutableMapOf<String, Int>()
 
@@ -104,78 +92,49 @@ object ModelProvider {
     }
 
     private val fallbackChains = mapOf(
-        "DEFAULT" to listOf(GEMINI_3_5_FLASH, GROK_4_3, GPT_5_5, CLAUDE_SONNET_4_6),
-        "REASONING" to listOf(CLAUDE_OPUS_4_7, GPT_5_5_PRO, GROK_4_3, GEMINI_3_1_PRO),
-        "VISION" to listOf(GEMINI_3_5_FLASH, GROK_4_3, GPT_5_5),
-        "FAST" to listOf(GEMINI_3_5_FLASH, GROK_4_3, DEEPSEEK_V4_PRO),
-        "CODE" to listOf(CLAUDE_OPUS_4_7, GPT_5_5_PRO, GROK_4_3),
-        "CHEAP" to listOf(DEEPSEEK_V4_PRO, GROK_4_3, GEMINI_3_5_FLASH, LLAMA_4_MAVERICK)
+        "DEFAULT" to listOf(FREE_POLLINATIONS_AUTO, FREE_POLLINATIONS_MISTRAL, FREE_LLM7_PUBLIC, FREE_LOCAL_OFFLINE),
+        "REASONING" to listOf(FREE_POLLINATIONS_DEEPSEEK, FREE_POLLINATIONS_AUTO, FREE_POLLINATIONS_LLAMA, FREE_LOCAL_OFFLINE),
+        "VISION" to listOf(FREE_POLLINATIONS_AUTO, FREE_LOCAL_OFFLINE),
+        "FAST" to listOf(FREE_POLLINATIONS_AUTO, FREE_POLLINATIONS_MISTRAL, FREE_LOCAL_OFFLINE),
+        "CODE" to listOf(FREE_POLLINATIONS_DEEPSEEK, FREE_POLLINATIONS_AUTO, FREE_POLLINATIONS_MISTRAL),
+        "CHEAP" to listOf(FREE_POLLINATIONS_AUTO, FREE_POLLINATIONS_MISTRAL, FREE_LOCAL_OFFLINE)
     )
 
     fun getAvailableModels(): Map<String, String> {
         return mapOf(
-            "GEMINI_3_5_FLASH" to GEMINI_3_5_FLASH,
-            "GEMINI_3_1_PRO" to GEMINI_3_1_PRO,
-            "GPT_5_5" to GPT_5_5,
-            "GPT_5_5_PRO" to GPT_5_5_PRO,
-            "GROK_4_3" to GROK_4_3,
-            "CLAUDE_OPUS_4_7" to CLAUDE_OPUS_4_7,
-            "CLAUDE_SONNET_4_6" to CLAUDE_SONNET_4_6,
-            "LLAMA_4_MAVERICK" to LLAMA_4_MAVERICK,
-            "NEMOTRON_3" to NEMOTRON_3_SUPER,
-            "DEEPSEEK_V4_PRO" to DEEPSEEK_V4_PRO,
+            "FREE_AUTO" to FREE_POLLINATIONS_AUTO,
+            "FREE_MISTRAL" to FREE_POLLINATIONS_MISTRAL,
+            "FREE_LLAMA" to FREE_POLLINATIONS_LLAMA,
+            "FREE_DEEPSEEK" to FREE_POLLINATIONS_DEEPSEEK,
+            "FREE_LLM7" to FREE_LLM7_PUBLIC,
+            "FREE_LOCAL_OFFLINE" to FREE_LOCAL_OFFLINE,
             "SOVEREIGN_DEFAULT" to ACTIVE_SOVEREIGN_PROVIDER
         )
     }
 
-    /**
-     * Selectare model cu cost awareness + token estimation logging
-     */
     suspend fun getModelWithCostAwareness(
         taskType: String = "DEFAULT",
         inputText: String? = null,
-        preferCheap: Boolean = false,
+        preferCheap: Boolean = true,
         maxRetries: Int = MAX_RETRIES
     ): String {
-        val baseChain = fallbackChains[taskType] ?: fallbackChains["DEFAULT"]!!
-        val chain = if (preferCheap) {
-            baseChain.sortedBy { modelCostMap[it] ?: 10.0 }
-        } else {
-            baseChain
-        }
-
+        val chain = fallbackChains[taskType] ?: fallbackChains["DEFAULT"]!!
         for (attempt in 0..maxRetries) {
             for (model in chain) {
                 if (!isModelHealthy(model)) continue
-
-                val estimatedCost = if (inputText != null) {
-                    val cost = estimateCost(model, inputText)
-                    Timber.d("MARROW: [$taskType] → $model | Est. cost: \$${"%.5f".format(cost)}")
-                    cost
-                } else 0.0
-
-                Timber.d("MARROW: Selected → $model")
+                Timber.d("MARROW FREE: [$taskType] -> $model | Cost: \$0.00 (FREE)")
                 return model
             }
-
             if (attempt < maxRetries) {
-                val delay = (BASE_DELAY_MS * (1.5.pow(attempt))).toLong()
-                delay(delay)
+                delay((BASE_DELAY_MS * (1.5.pow(attempt))).toLong())
             }
         }
-
         return ACTIVE_SOVEREIGN_PROVIDER
     }
 
     fun reportModelHealth(modelId: String, isHealthy: Boolean) {
         modelHealth[modelId] = isHealthy
         if (isHealthy) failureCount[modelId] = 0
-    }
-
-    private fun recordFailure(modelId: String) {
-        val count = failureCount.getOrDefault(modelId, 0) + 1
-        failureCount[modelId] = count
-        if (count >= 2) reportModelHealth(modelId, false)
     }
 
     private fun isModelHealthy(modelId: String): Boolean = modelHealth.getOrDefault(modelId, true)
@@ -187,12 +146,6 @@ object ModelProvider {
 
     fun initializeRegistry() {
         val total = getAvailableModels().size
-        val cheapest = modelCostMap.minByOrNull { it.value }?.key ?: "N/A"
-        
-        Timber.d("╔══════════════════════════════════════╗")
-        Timber.d("║   MARROW SOVEREIGN REGISTRY v5.9    ║")
-        Timber.d("║   $total models | Full Cost + Token  ║")
-        Timber.d("║   Cheapest: $cheapest                ║")
-        Timber.d("╚══════════════════════════════════════╝")
+        Timber.d("MARROW FREE REGISTRY v6.0: $total keyless free models active ($0.00 cost)")
     }
 }

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.chemscanner.omniscient">
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="net.ladenthin.llama.android" />
 
     <queries>
         <intent>
@@ -12,6 +13,12 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -101,8 +108,6 @@
         <activity android:name="com.chemscanner.omniscient.ui.ExoPlanetSurveyorActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.HighVelocityLabActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.MeshCityActivity" />
-        <activity android:name="com.chemscanner.omniscient.ui.FootballManagerActivity" />
-        <activity android:name="com.chemscanner.omniscient.ui.QuantumFootballActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.PlanetScannerActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.GenomicArchitectActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.QuantumHubActivity" />
@@ -136,6 +141,11 @@
         <activity android:name="com.chemscanner.omniscient.ui.VoyagerActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.SovereignMeshActivity" />
         <activity android:name="com.chemscanner.omniscient.ui.DermalArchitectActivity" />
+        <activity android:name="com.chemscanner.omniscient.ui.LocalGgufCatalogActivity" />
+        <activity android:name="com.chemscanner.omniscient.ui.Observatory2026Activity" />
+        <activity android:name="com.chemscanner.omniscient.ui.PhantomTunnelActivity" />
+        <activity android:name="com.chemscanner.omniscient.ui.MoleculeViewActivity" android:exported="false" />
+        <activity android:name="com.chemscanner.omniscient.ui.PreviewActivity" android:exported="false" />
 
         <activity android:name="com.chemscanner.omniscient.ui.ChemicalDetailsActivity"
             android:exported="false" />
@@ -153,7 +163,7 @@
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
-            <property android:name="android.app.foreground_service_type_special_use_description"
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Secure data tunneling and mesh routing for Architect Xilon" />
         </service>
 
@@ -162,7 +172,7 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse|microphone">
-            <property android:name="android.app.foreground_service_type_special_use_description" android:value="Voice recognition and biometric sync for Architect Xilon" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Voice recognition and biometric sync for Architect Xilon" />
         </service>
 
         <service
@@ -170,7 +180,7 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
-            <property android:name="android.app.foreground_service_type_special_use_description" android:value="Background neural integrity monitoring" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Background neural integrity monitoring" />
         </service>
 
         <service

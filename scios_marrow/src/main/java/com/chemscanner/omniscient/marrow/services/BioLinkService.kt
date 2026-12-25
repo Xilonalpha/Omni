@@ -28,8 +28,8 @@ class BioLinkService @Inject constructor(
     private val globalKnowledge: GlobalKnowledgeRepository
 ) {
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
-        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        manager.adapter
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        manager?.adapter
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -70,7 +70,11 @@ class BioLinkService @Inject constructor(
     private val scanCallback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val deviceName = result.device.name ?: ""
+            val deviceName = try {
+                result.device?.name.orEmpty()
+            } catch (_: SecurityException) {
+                ""
+            }
             if (deviceName.contains("Ultra", ignoreCase = true) || deviceName.contains("Watch", ignoreCase = true)) {
                 val rawData = result.scanRecord?.bytes
                 val heartRate = extractHeartRateFromPacket(rawData)

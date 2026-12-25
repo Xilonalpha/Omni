@@ -96,18 +96,21 @@ class UniversalCommanderService @Inject constructor(
     }
 
     private fun callHomeAssistantAPI(domain: String, service: String, payload: String) {
+        if (HOME_ASSISTANT_URL.contains("YOUR_HA_INSTANCE") || HOME_ASSISTANT_URL.isBlank()) {
+            Timber.v("HA_LINK: Skipping Home Assistant call ($domain/$service) — no local Home Assistant endpoint configured.")
+            return
+        }
         val request = Request.Builder()
             .url("$HOME_ASSISTANT_URL$domain/$service")
             .post(payload.toRequestBody("application/json".toMediaType()))
-            .addHeader("Authorization", "Bearer YOUR_LONG_LIVED_ACCESS_TOKEN")
             .build()
-        
+
         try {
             okHttpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) Timber.d("HA_LINK: Domain $domain executed successfully.")
             }
         } catch (e: Exception) {
-            Timber.e("HA_LINK: Failed to reach Home Assistant Proxy.")
+            Timber.w("HA_LINK: Home Assistant unreachable: ${e.message}")
         }
     }
 }

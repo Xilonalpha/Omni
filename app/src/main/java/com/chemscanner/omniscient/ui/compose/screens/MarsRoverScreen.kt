@@ -109,9 +109,21 @@ fun MarsRoverScreen(
             if (uiState.latestRoverImages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Color(0xFFFF5722))
-                        Spacer(Modifier.height(16.dp))
-                        Text("WAITING FOR DEEP SPACE TRANSMISSION...", color = Color.Gray, fontSize = 10.sp)
+                        if (uiState.isSyncing) {
+                            CircularProgressIndicator(color = Color(0xFFFF5722))
+                            Spacer(Modifier.height(16.dp))
+                            Text("SINCRONIZARE IMAGINI REALE NASA MARS...", color = Color.Gray, fontSize = 11.sp)
+                        } else {
+                            Text(
+                                "Nu s-au putut prelua fotografii NASA Mars (verifică conexiunea).",
+                                color = Color.Gray,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            androidx.compose.material3.OutlinedButton(onClick = { viewModel.triggerManualSync() }) {
+                                Text("REÎNCEARCĂ SYNC NASA", color = Color(0xFFFF5722), fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             } else {

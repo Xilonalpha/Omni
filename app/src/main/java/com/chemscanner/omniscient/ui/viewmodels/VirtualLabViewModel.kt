@@ -12,7 +12,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -21,10 +20,7 @@ data class VirtualLabUiState(
     val isSimulating: Boolean = false,
     val result: String? = null,
     val availableChemicals: List<String> = emptyList(),
-    val availableEnergy: Double = 999999.9,
-    val currentEnvironmentTemp: Float = 25f,
-    val activeAstroGens: List<String> = emptyList(),
-    val pendingArScenario: List<String> = emptyList() // Scenariul AR pregătit
+    val pendingArScenario: List<String> = emptyList()
 )
 
 @HiltViewModel
@@ -41,70 +37,38 @@ class VirtualLabViewModel @Inject constructor(
 
     init {
         loadChemicals()
-        observeNeuralEcosystem()
-        observePharmaSignals()
     }
 
     private fun loadChemicals() {
         viewModelScope.launch {
             val scans = mainRepository.getAllScansSortedByDateDesc()
-            val names = scans.map { it.chemicalName }.distinct()
+            val names = scans.map { it.chemicalName }.filter { it.isNotBlank() }.distinct()
             _uiState.update { it.copy(availableChemicals = names) }
         }
     }
 
-    private fun observeNeuralEcosystem() {
-        viewModelScope.launch {
-            globalKnowledge.neuralEnergy.collectLatest { _ ->
-                _uiState.update { it.copy(availableEnergy = Double.MAX_VALUE) }
-            }
-        }
-        viewModelScope.launch {
-            globalKnowledge.realSignals.collectLatest { signals ->
-                _uiState.update { it.copy(currentEnvironmentTemp = 20f + (signals.ambientLuminosity / 100f)) }
-            }
-        }
-    }
-
-    private fun observePharmaSignals() {
-        viewModelScope.launch {
-            globalKnowledge.pharmaGenome.collectLatest { pharma ->
-                if (pharma.targetGenes.isNotEmpty()) {
-                    _uiState.update { it.copy(activeAstroGens = pharma.targetGenes) }
-                    initiateAstroPharmaSynthesis(pharma.drugName, pharma.targetGenes.first())
-                }
-            }
-        }
-    }
-
-    private fun initiateAstroPharmaSynthesis(baseDrug: String, targetGene: String) {
-        viewModelScope.launch {
-            val msg = "Xilon, am detectat gena $targetGene. Inițiez sinteza hibridă."
-            globalKnowledge.logEvent("ASTRO_LAB", msg, 5)
-            ttsService.speak(msg)
-            
-            simulateReaction(baseDrug, "Exo-Agent-$targetGene")
-        }
-    }
-
     fun simulateReaction(a: String, b: String) {
-        if (a.isBlank() || b.isBlank()) return
-        
+        val r1 = a.trim()
+        val r2 = b.trim()
+        if (r1.isBlank() || r2.isBlank() || _uiState.value.isSimulating) return
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSimulating = true, result = null) }
-            val reactionResult = reactionSimulator.simulateReaction(a, b)
-            kotlinx.coroutines.delay(1500) 
+            val reactionResult = reactionSimulator.simulateReaction(r1, r2)
 
-            _uiState.update { it.copy(isSimulating = false, result = reactionResult) }
-            
-            // AUTOMATIZARE 3D: Dacă avem un rezultat valid, pregătim vizualizarea AR
-            val dummyEntity = ChemicalEntity(name = "Agent $a-$b", smiles = "SYNTHETIC_RESULT_$a$b")
-            val arScenario = renderService.generateArScenarioForChemical(dummyEntity)
-            
-            _uiState.update { it.copy(pendingArScenario = arScenario) }
-            
-            globalKnowledge.logEvent("VIRTUAL_LAB", "Sinteză finalizată. Scenariul holografic este gata.", 4)
-            ttsService.speak("Sinteza este gata. Modelul 3D a fost generat în planul AR.")
+            val entity = ChemicalEntity(name = "$r1 + $r2", smiles = "")
+            val arScenario = renderService.generateArScenarioForChemical(entity)
+
+            _uiState.update {
+                it.copy(
+                    isSimulating = false,
+                    result = reactionResult,
+                    pendingArScenario = arScenario
+                )
+            }
+
+            globalKnowledge.logEvent("VIRTUAL_LAB", "Simulare chimică finalizată: $r1 + $r2", 3)
+            ttsService.speak("Simularea reacției chimice a fost finalizată.")
         }
     }
 

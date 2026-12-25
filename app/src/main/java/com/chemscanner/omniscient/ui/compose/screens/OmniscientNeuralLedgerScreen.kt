@@ -9,8 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -133,7 +135,12 @@ fun BlockDetailsPanel(block: BlockchainEntry, onClose: () -> Unit) {
         shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.Cyan.copy(0.3f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .heightIn(max = 280.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("AKASHA RECORD", color = Color.Cyan, fontWeight = FontWeight.Black, fontSize = 10.sp)
                 Spacer(Modifier.weight(1f))
@@ -141,7 +148,8 @@ fun BlockDetailsPanel(block: BlockchainEntry, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Text("MODULE: ${block.module}", color = Color.White, fontWeight = FontWeight.Bold)
-            Text("DATA: ${block.dataPayload}", color = Color.LightGray, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("DATA: ${block.dataPayload}", color = Color.LightGray, fontSize = 13.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(8.dp))
             Text("HASH: ${block.blockHash.take(16)}...", color = Color.Cyan.copy(0.5f), fontSize = 9.sp)
             Text("PREV: ${block.previousHash.take(16)}...", color = Color.Gray, fontSize = 8.sp)

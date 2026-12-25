@@ -49,19 +49,6 @@ class MarrowConverters {
     @TypeConverter
     fun toMoleculeList(list: List<GeneratedMolecule>?): String? = gson.toJson(list)
 
-    // FOOTBALL ENUMS & TYPES
-    @TypeConverter
-    fun fromPlayerRole(role: PlayerRole): String = role.name
-
-    @TypeConverter
-    fun toPlayerRole(value: String): PlayerRole = PlayerRole.valueOf(value)
-
-    @TypeConverter
-    fun fromCompetitionType(type: CompetitionType): String = type.name
-
-    @TypeConverter
-    fun toCompetitionType(value: String): CompetitionType = CompetitionType.valueOf(value)
-
     @TypeConverter
     fun fromExperimentType(type: ExperimentType): String = type.name
 

@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OmniscientScanner"
+rootProject.name = "OmniSovereign Lab"
 include(":app")
 include(":planet_scanner_core")
 include(":scios_marrow") // NEW: THE ELITE INTELLECTUAL PROPERTY MODULE

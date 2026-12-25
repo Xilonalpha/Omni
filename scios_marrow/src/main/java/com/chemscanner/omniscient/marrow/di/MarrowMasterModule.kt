@@ -1,11 +1,9 @@
 package com.chemscanner.omniscient.marrow.di
 
 import android.content.Context
-import com.chemscanner.omniscient.marrow.data.dao.FootballDao
 import com.chemscanner.omniscient.marrow.data.dao.ScanHistoryDao
 import com.chemscanner.omniscient.marrow.repository.ChemicalRepository
 import com.chemscanner.omniscient.marrow.repository.ChemicalRepositoryImpl
-import com.chemscanner.omniscient.marrow.repository.FootballRepository
 import com.chemscanner.omniscient.marrow.repository.MainRepository
 import com.chemscanner.omniscient.marrow.repository.TemporalPhysicsRepository
 import com.chemscanner.omniscient.marrow.repository.UserRepository
@@ -70,10 +68,6 @@ abstract class MarrowMasterModule {
         @Provides
         @Singleton
         fun provideUserRepository(firebaseAuth: FirebaseAuth): UserRepository = UserRepository(firebaseAuth)
-
-        @Provides
-        @Singleton
-        fun provideFootballRepository(footballDao: FootballDao): FootballRepository = FootballRepository(footballDao)
 
         @Provides
         @Singleton

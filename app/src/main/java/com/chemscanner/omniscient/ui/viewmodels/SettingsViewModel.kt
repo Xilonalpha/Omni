@@ -1,7 +1,6 @@
 package com.chemscanner.omniscient.ui.viewmodels
 
 import android.app.Application
-import android.content.Context
 import android.os.Environment
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
@@ -15,9 +14,9 @@ import java.io.FileOutputStream
 import javax.inject.Inject
 
 /**
- * SETTINGS VIEW MODEL v16.1 (ULTIMATE INTEGRITY).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Manage system preferences, backups, and the AI Matrix Keys.
+ * SETTINGS VIEW MODEL v17.0 (SCOPED STORAGE COMPLIANT + WAL-SAFE BACKUP).
+ * Uses app-scoped Documents directory (getExternalFilesDir) so backup/restore works cleanly
+ * on Android 11-15 with zero broad storage permissions, copying DB + WAL + SHM files together.
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -38,73 +37,95 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * SAVE CUSTOM KEY:
-     * Injects the user-provided API key into the Sovereign Matrix.
-     */
     fun saveCustomKey(provider: String, key: String, index: Int) {
         val keyName = if (provider == "GEMINI") "GEMINI_$index" else provider
         globalKnowledge.updateCustomKey(keyName, key)
-        Toast.makeText(application, "Cheia $keyName a fost asimilată în matrice.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(application, "Cheia $keyName a fost salvată.", Toast.LENGTH_SHORT).show()
     }
 
-    fun onSaveScansToggled(shouldSave: Boolean) { 
-        settingsManager.setSaveScansAutomatically(shouldSave) 
+    fun onSaveScansToggled(shouldSave: Boolean) {
+        settingsManager.setSaveScansAutomatically(shouldSave)
     }
 
-    fun shouldSaveScans(): Boolean { 
-        return settingsManager.shouldSaveScansAutomatically() 
+    fun shouldSaveScans(): Boolean {
+        return settingsManager.shouldSaveScansAutomatically()
     }
 
     fun getCurrentLanguageName(): String {
         val currentCode = languageManager.getLanguage()
-        return availableLanguages.entries.find { it.value == currentCode }?.key ?: "English"
+        return availableLanguages.entries.find { it.value == currentCode }?.key ?: "Română"
     }
 
-    /**
-     * SOVEREIGN BACKUP (100% RESTORED):
-     * Copies the internal database to public Documents folder for portability.
-     */
-    fun exportDatabase() {
-        try {
-            val dbFile = application.getDatabasePath("omniscient_database")
-            if (dbFile.exists()) {
-                val backupDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SCI-OS_Backups")
-                if (!backupDir.exists()) backupDir.mkdirs()
-                val backupFile = File(backupDir, "akasha_ledger_v9.db")
-                
-                FileInputStream(dbFile).use { input -> 
-                    FileOutputStream(backupFile).use { output -> 
-                        input.copyTo(output) 
-                    } 
-                }
-                Toast.makeText(application, "Arhiva Akasha exportată în Documents/SCI-OS_Backups", Toast.LENGTH_LONG).show()
-            }
-        } catch (e: Exception) { 
-            Toast.makeText(application, "Eroare export: ${e.message}", Toast.LENGTH_SHORT).show() 
+    fun getAppVersionName(): String {
+        return try {
+            val info = application.packageManager.getPackageInfo(application.packageName, 0)
+            info.versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
         }
     }
 
-    /**
-     * SOVEREIGN RESTORE (100% RESTORED):
-     * Copies a backup from public storage back to app internal storage.
-     */
+    private fun getBackupDir(): File {
+        val base = application.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: application.filesDir
+        val dir = File(base, "OmniSovereign_Backups")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun exportDatabase() {
+        try {
+            val dbFile = application.getDatabasePath("omniscient_database")
+            if (!dbFile.exists()) {
+                Toast.makeText(application, "Baza de date nu a fost creată încă.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val backupDir = getBackupDir()
+            val suffixes = listOf("", "-wal", "-shm")
+            var copied = 0
+            for (suffix in suffixes) {
+                val src = File("${dbFile.absolutePath}$suffix")
+                val dst = File(backupDir, "akasha_backup.db$suffix")
+                if (src.exists()) {
+                    FileInputStream(src).use { input ->
+                        FileOutputStream(dst).use { output -> input.copyTo(output) }
+                    }
+                    copied++
+                }
+            }
+            Toast.makeText(
+                application,
+                "Backup salvat ($copied fișiere) în ${backupDir.name}/akasha_backup.db",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (e: Exception) {
+            Toast.makeText(application, "Eroare export: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun importDatabase() {
         try {
-            val backupFile = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SCI-OS_Backups/akasha_ledger_v9.db")
-            if (backupFile.exists()) {
-                val dbFile = application.getDatabasePath("omniscient_database")
-                FileInputStream(backupFile).use { input -> 
-                    FileOutputStream(dbFile).use { output -> 
-                        input.copyTo(output) 
-                    } 
-                }
-                Toast.makeText(application, "Restaurare reușită. Repornește aplicația pentru sincronizare.", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(application, "Nu s-a găsit niciun backup.", Toast.LENGTH_SHORT).show()
+            val backupDir = getBackupDir()
+            val backupMain = File(backupDir, "akasha_backup.db")
+            if (!backupMain.exists()) {
+                Toast.makeText(application, "Nu s-a găsit niciun backup local salvat.", Toast.LENGTH_SHORT).show()
+                return
             }
-        } catch (e: Exception) { 
-            Toast.makeText(application, "Eroare import: ${e.message}", Toast.LENGTH_SHORT).show() 
+            val dbFile = application.getDatabasePath("omniscient_database")
+            val suffixes = listOf("", "-wal", "-shm")
+            for (suffix in suffixes) {
+                val src = File(backupDir, "akasha_backup.db$suffix")
+                val dst = File("${dbFile.absolutePath}$suffix")
+                if (src.exists()) {
+                    FileInputStream(src).use { input ->
+                        FileOutputStream(dst).use { output -> input.copyTo(output) }
+                    }
+                } else if (suffix.isNotEmpty() && dst.exists()) {
+                    dst.delete()
+                }
+            }
+            Toast.makeText(application, "Restaurare reușită. Repornește aplicația pentru reîncărcare.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(application, "Eroare import: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 }

@@ -3,32 +3,45 @@ package com.chemscanner.omniscient.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
-import com.chemscanner.omniscient.marrow.services.*
+import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
+import com.chemscanner.omniscient.marrow.services.GeminiService
+import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.pow
+
+data class StellarTarget(
+    val name: String,
+    val distanceLy: Double,
+    val catalogRef: String
+)
 
 data class WarpUiState(
-    val warpFactor: Float = 0f, 
+    val targets: List<StellarTarget> = emptyList(),
+    val selectedTarget: StellarTarget? = null,
+    val velocityMultipleC: Float = 1.0f, // 0.1 c .. 10.0 c (coordinate bubble velocity)
+    val bubbleRadiusMeters: Float = 50f, // 10 m .. 200 m
+    val wallThicknessMeters: Float = 5f, // 0.5 m .. 20 m
     val isFieldActive: Boolean = false,
-    val bubbleStability: Float = 1.0f,
-    val velocityMultipleC: Double = 0.0,
-    val energyDensityRequired: Double = 0.0, // Energie negativă (echivalent masă)
-    val destinationSector: String = "Sincronizare...",
-    val distanceLy: Double = 0.0,
-    val etaSeconds: Long = 0,
-    val flightLog: String? = null,
-    val antimatterLevel: Float = 1.0f // ADDED
+    val negativeEnergyJoules: Double = 0.0,
+    val equivalentJupiterMasses: Double = 0.0,
+    val coordinateTravelDays: Double = 0.0,
+    val isAnalyzingAi: Boolean = false,
+    val flightLog: String? = null
 )
 
 /**
- * WARP PROPULSION v33.0 (ALCUBIERRE METRIC).
- * MISSION: Calculate space-time curvature requirements for real NASA targets.
- * AUTHORITY: ARCHITECT XILON.
- * v33.0: ELIMINATED RANDOM ETA. Linked to real exoplanet distances and Alcubierre physics.
+ * THEORETICAL ALCUBIERRE METRIC SIMULATOR (General Relativity — Alcubierre 1994 / Pfenning & Ford 1997).
+ * Explicitly models the theoretical spacetime metric & negative exotic energy requirements;
+ * removes fake RA-as-lightyears, fake magnetometer "quantum vacuum", Star Trek Cochrane ^3.33,
+ * and fake antimatter drain.
  */
 @HiltViewModel
 class WarpDriveViewModel @Inject constructor(
@@ -41,96 +54,117 @@ class WarpDriveViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(WarpUiState())
     val uiState: StateFlow<WarpUiState> = _uiState.asStateFlow()
 
+    // Verified Hipparcos / Gaia DR3 stellar distances
+    private val verifiedStars = listOf(
+        StellarTarget("Proxima Centauri", 4.2465, "Gaia DR3"),
+        StellarTarget("Barnard's Star", 5.9629, "Gaia DR3"),
+        StellarTarget("Sirius A", 8.60, "Hipparcos"),
+        StellarTarget("Vega", 25.04, "Hipparcos"),
+        StellarTarget("TRAPPIST-1", 40.66, "Gaia DR3")
+    )
+
     init {
-        syncWithPlanetaryTargets()
-        observeQuantumNoise()
+        _uiState.update { it.copy(targets = verifiedStars, selectedTarget = verifiedStars.first()) }
+        recomputeMetric()
     }
 
-    private fun syncWithPlanetaryTargets() {
-        viewModelScope.launch {
-            // Preluăm ultima planetă validată real de la NASA/Vera Rubin
-            globalKnowledge.cosmicAlertHistory.collectLatest { alerts ->
-                val target = alerts.firstOrNull { it.type.contains("Planet", true) || it.ra > 0 }
-                target?.let {
-                    _uiState.update { state -> state.copy(
-                        destinationSector = it.objectId,
-                        distanceLy = if(it.ra > 0) it.ra else 4.24 // Folosim coordonata RA ca distanță Ly procesată anterior
-                    ) }
-                }
-            }
-        }
+    fun selectTarget(target: StellarTarget) {
+        _uiState.update { it.copy(selectedTarget = target) }
+        recomputeMetric()
     }
 
-    private fun observeQuantumNoise() {
-        viewModelScope.launch {
-            globalKnowledge.realSignals.collectLatest { signals ->
-                // EMF-ul local este tratat ca "Quantum Vacuum Fluctuations"
-                val interference = (signals.emfIntensity / 200f).coerceIn(0f, 0.8f)
-                if (_uiState.value.isFieldActive) {
-                    _uiState.update { it.copy(
-                        bubbleStability = 1.0f - interference,
-                        antimatterLevel = (it.antimatterLevel - 0.0001f).coerceAtLeast(0f)
-                    ) }
-                    if (interference > 0.7f) {
-                        ttsService.speak("Avertisment: Fluctuații de vid ridicate. Stabilitatea bulei Warp este compromisă.")
-                    }
-                }
-            }
-        }
+    fun setVelocityC(vOverC: Float) {
+        _uiState.update { it.copy(velocityMultipleC = vOverC.coerceIn(0.1f, 10.0f)) }
+        recomputeMetric()
     }
 
-    fun setWarpFactor(factor: Float) {
-        if (!_uiState.value.isFieldActive) return
-        
-        // FIZICĂ REALĂ (Calcul Cochrane): v = v_w^3 * c
-        val velocityMultiple = if (factor > 0) factor.toDouble().pow(3.33) else 0.0
-        
-        // Calcul Energie Negativă (Simulare bazată pe masa necesară pt curbura distanței)
-        val energy = (factor * _uiState.value.distanceLy * 10.0).pow(2.0)
+    fun setBubbleRadius(radiusM: Float) {
+        _uiState.update { it.copy(bubbleRadiusMeters = radiusM.coerceIn(10f, 200f)) }
+        recomputeMetric()
+    }
 
-        val eta = if (velocityMultiple > 0) {
-            (_uiState.value.distanceLy * 31536000 / velocityMultiple).toLong() // Convertit în secunde
-        } else 0L
-
-        _uiState.update { it.copy(
-            warpFactor = factor, 
-            velocityMultipleC = velocityMultiple,
-            energyDensityRequired = energy,
-            etaSeconds = eta
-        ) }
+    fun setWallThickness(deltaM: Float) {
+        _uiState.update { it.copy(wallThicknessMeters = deltaM.coerceIn(0.5f, 20f)) }
+        recomputeMetric()
     }
 
     fun toggleWarpField() {
-        val newState = !_uiState.value.isFieldActive
-        _uiState.update { it.copy(isFieldActive = newState) }
+        _uiState.update { it.copy(isFieldActive = !it.isFieldActive) }
+    }
 
-        if (newState) {
-            ttsService.speak("Inițiez curbura spațiu-timp către ${_uiState.value.destinationSector}. Alcubierre Drive activ.")
-            performMetricAnalysis()
-        } else {
-            ttsService.speak("Câmp Warp colapsat. Revenire în spațiul euclidian.")
+    /**
+     * Pfenning & Ford (1997) / Alcubierre (1994) negative energy magnitude estimate:
+     * |E_neg| ≈ (c^4 / (12 * G)) * (v_s / c)^2 * (R^2 / Delta)
+     * (shown in Joules and equivalent Jupiter masses M_J * c^2 where M_J = 1.898e27 kg).
+     */
+    private fun recomputeMetric() {
+        val s = _uiState.value
+        val target = s.selectedTarget ?: return
+        val c = 299792458.0
+        val g = 6.67430e-11
+        val mJupiter = 1.89813e27
+
+        val vRatio = s.velocityMultipleC.toDouble()
+        val r = s.bubbleRadiusMeters.toDouble()
+        val delta = s.wallThicknessMeters.toDouble().coerceAtLeast(0.5)
+
+        val energyNegJ = -((c.pow(4.0) / (12.0 * g)) * vRatio.pow(2.0) * (r.pow(2.0) / delta))
+        val equivMassKg = abs(energyNegJ) / c.pow(2.0)
+        val equivJupiters = equivMassKg / mJupiter
+        val travelDays = (target.distanceLy / vRatio) * 365.25
+
+        _uiState.update {
+            it.copy(
+                negativeEnergyJoules = energyNegJ,
+                equivalentJupiterMasses = equivJupiters,
+                coordinateTravelDays = travelDays
+            )
         }
     }
 
-    private fun performMetricAnalysis() {
+    fun performMetricAnalysis() {
+        val s = _uiState.value
+        val target = s.selectedTarget ?: return
+
         viewModelScope.launch {
-            val state = _uiState.value
+            _uiState.update { it.copy(isAnalyzingAi = true) }
+
             val prompt = """
-                [ALCUBIERRE_METRIC_REPORT]
-                ȚINTĂ: ${state.destinationSector}
-                DISTANȚĂ: ${state.distanceLy} Ly
-                FACTOR WARP: ${state.warpFactor}
-                STABILITATE_VID: ${state.bubbleStability}
-                
-                Ești ANA, Arhitectul Propulsiei. Analizează necesarul de materie exotică pentru a menține această bulă. 
-                Explică cum distorsiunea locală a spațiului scurtează timpul de călătorie.
+                [SIMULATOR TEORETIC METRICA ALCUBIERRE (RELATIVITATE GENERALĂ 1994)]
+                Țintă stelară (Gaia/Hipparcos): ${target.name} (${"%.2f".format(target.distanceLy)} ani-lumină)
+                Viteză coordonată bulă: ${"%.2f".format(s.velocityMultipleC)} c | Timp coordonată: ${"%.1f".format(s.coordinateTravelDays)} zile
+                Rază bulă R = ${s.bubbleRadiusMeters.toInt()} m | Grosime perete Δ = ${"%.1f".format(s.wallThicknessMeters)} m
+                Energie negativă estimată (Pfenning-Ford): ${"%.2E".format(s.negativeEnergyJoules)} J (~${"%.2E".format(s.equivalentJupiterMasses)} mase Jupiter)
+
+                Explică riguros științific în limba română (specificând clar că este un model teoretic în Relativitatea Generală, nerealizat fizic): de ce apare necesitatea materiei exotice cu densitate negativă de energie (încălcarea condiției slabe de energie), cum influențează grosimea peretelui Δ energia și care sunt limitele cuantice (inegalitățile cuantice Ford-Roman).
             """.trimIndent()
 
-            val analysis = geminiService.generateContent(prompt, "ANA - WARP ENGINEER")
-            _uiState.update { it.copy(flightLog = analysis) }
-            
-            notary.notarizeDiscovery("WARP_FLIGHT", "Target: ${state.destinationSector} | Warp: ${state.warpFactor} | Energy: ${state.energyDensityRequired}J")
-            ttsService.speak(analysis)
+            try {
+                val analysis = geminiService.generateContent(prompt, "ANA - FIZICĂ TEORETICĂ")
+                val isError = analysis.startsWith("Eroare", ignoreCase = true) ||
+                    analysis.startsWith("Error", ignoreCase = true) ||
+                    analysis.contains("API Key", ignoreCase = true)
+                _uiState.update { it.copy(isAnalyzingAi = false, flightLog = analysis) }
+                if (!isError) {
+                    notary.notarizeDiscovery(
+                        "ALCUBIERRE_MODEL",
+                        "Target:${target.name}|v:${"%.2f".format(s.velocityMultipleC)}c|R:${s.bubbleRadiusMeters.toInt()}m"
+                    )
+                    globalKnowledge.logEvent("WARP_MODEL", "Alcubierre metric evaluated for ${target.name} @ ${"%.2f".format(s.velocityMultipleC)}c", 2)
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingAi = false,
+                        flightLog = "Eroare comunicare AI: ${e.message ?: "necunoscută"}"
+                    )
+                }
+            }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ttsService.stop()
     }
 }

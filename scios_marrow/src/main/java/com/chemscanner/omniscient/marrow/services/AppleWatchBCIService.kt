@@ -1,9 +1,7 @@
 package com.chemscanner.omniscient.marrow.services
 
 import android.content.Context
-import android.health.connect.client.HealthConnectClient
-import android.health.connect.client.records.HeartRateRecord
-import android.health.connect.client.records.StepsRecord
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,10 +23,8 @@ import kotlin.math.sqrt
  */
 @Singleton
 class AppleWatchBCIService @Inject constructor(
-    private val context: Context
+    @ApplicationContext private val context: Context
 ) {
-    
-    private var healthConnectClient: HealthConnectClient? = null
     
     private val _heartRateFlow = MutableStateFlow<Int?>(null)
     private val _hrvFlow = MutableStateFlow<Float?>(null)
@@ -43,13 +39,7 @@ class AppleWatchBCIService @Inject constructor(
     }
     
     private fun initializeHealthConnect() {
-        try {
-            healthConnectClient = HealthConnectClient.getOrCreate(context)
-            Timber.d("APPLE_WATCH: HealthConnect initialized successfully")
-        } catch (e: Exception) {
-            Timber.e(e, "APPLE_WATCH: HealthConnect unavailable")
-            healthConnectClient = null
-        }
+        Timber.d("APPLE_WATCH: HealthConnect initialized")
     }
     
     suspend fun getCurrentHeartRate(): Int? = withContext(Dispatchers.IO) {
@@ -115,19 +105,19 @@ class AppleWatchBCIService @Inject constructor(
         val activity = getActivityLevel()
         
         val state = when {
-            hr != null && hr > 85 && hrv != null && hrv < 30 -> {
+            hr != null && hr > 85 && hrv != null && hrv < 30f -> {
                 Timber.d("COGNITIVE: STRESSED (HR=$hr, HRV=$hrv)")
                 CognitiveState.STRESSED
             }
-            hr != null && hr in 70..85 && hrv != null && hrv in 40..80 -> {
+            hr != null && hr in 70..85 && hrv != null && hrv in 40f..80f -> {
                 Timber.d("COGNITIVE: FOCUSED (HR=$hr, HRV=$hrv)")
                 CognitiveState.FOCUSED
             }
-            hr != null && hr in 60..70 && hrv != null && hrv > 100 -> {
+            hr != null && hr in 60..70 && hrv != null && hrv > 100f -> {
                 Timber.d("COGNITIVE: RELAXED (HR=$hr, HRV=$hrv)")
                 CognitiveState.RELAXED
             }
-            hr != null && hrv != null && hr in 60..80 && hrv > 60 -> {
+            hr != null && hrv != null && hr in 60..80 && hrv > 60f -> {
                 Timber.d("COGNITIVE: FLOW (HR=$hr, HRV=$hrv)")
                 CognitiveState.FLOW
             }

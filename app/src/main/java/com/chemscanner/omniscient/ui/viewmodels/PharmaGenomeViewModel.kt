@@ -17,6 +17,8 @@ class PharmaGenomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     val pharmaState: StateFlow<PharmaGenome> = globalKnowledge.pharmaGenome
+    val isLoading: StateFlow<Boolean> = pharmaService.isLoading
+    val errorMessage: StateFlow<String?> = pharmaService.errorMessage
 
     fun analyzeDrug(name: String) {
         viewModelScope.launch {

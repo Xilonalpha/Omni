@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">OmniscientScanner</string>
+    <string name="app_name">OmniSovereign Lab</string>
     <string name="ai_assistant_title">AI Assistant</string>
     <string name="ai_assistant_back_description">Back</string>
     <string name="ai_assistant_clear_chat_description">Clear Chat</string>
@@ -78,4 +78,23 @@
     <string name="register_title">Register</string>
     <string name="settings_save_scans">Save Scans to History</string>
     <string name="settings_select_language">Select Language</string>
+
+    <!-- Quiz & Modules Fallbacks -->
+    <string name="card_astro_mech">Astro Mech</string>
+    <string name="card_micro_verse">Micro Verse</string>
+    <string name="card_neuro_bio">NeuroBio Weaver</string>
+    <string name="card_neuro_phys">Neuro Physics</string>
+    <string name="card_quiz">Chemistry Quiz</string>
+    <string name="card_robo_phys">Robo Physics</string>
+    <string name="card_temporal_physics">Temporal Physics</string>
+    <string name="quiz_finished">Quiz Finished!</string>
+    <string name="quiz_score">Your Score:</string>
+    <string name="quiz_restart">Restart Quiz</string>
+    <string name="quiz_back_dashboard">Back to Dashboard</string>
+    <string name="physics_gravity_label">Gravity:</string>
+    <string name="physics_time_scale">Time Scale:</string>
+    <string name="bio_zoom_label">Zoom:</string>
+    <string name="bio_pathogen_warning">Warning: Pathogen Detected!</string>
+    <string name="robo_stability_stable">Stable Design</string>
+    <string name="robo_stability_unstable">Unstable Design! Add wheels.</string>
 </resources>

@@ -66,10 +66,30 @@ class MasterVoiceService : Service() {
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Android 10-13
-            startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            val hasMicPermission = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            try {
+                if (hasMicPermission) {
+                    startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    startForeground(notificationId, notification)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Error starting foreground on Android Q-T")
+                try {
+                    startForeground(notificationId, notification)
+                } catch (e2: Exception) {
+                    Timber.e(e2, "Critical failure starting foreground service fallback")
+                }
+            }
         } else {
             // Pre-Android 10
-            startForeground(notificationId, notification)
+            try {
+                startForeground(notificationId, notification)
+            } catch (e: Exception) {
+                Timber.e(e, "Error starting foreground on pre-Q")
+            }
         }
     }
 
@@ -80,11 +100,11 @@ class MasterVoiceService : Service() {
         ) == PackageManager.PERMISSION_GRANTED
         
         if (hasMicPermission) {
-            voiceManager.startListening()
+            voiceManager.enableHandsFreeAndListen()
         } else {
             Timber.w("MasterVoiceService started but lacks RECORD_AUDIO permission")
         }
-        
+
         return START_STICKY
     }
 

@@ -2,120 +2,140 @@ package com.chemscanner.omniscient.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.repository.AbyssalRepository
-import com.chemscanner.omniscient.marrow.services.*
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
+import com.chemscanner.omniscient.marrow.services.BlockchainNotaryService
+import com.chemscanner.omniscient.marrow.services.GeminiService
+import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import timber.log.Timber
 import javax.inject.Inject
-import kotlin.math.abs
 
 /**
- * ABYSSAL DESCENT v2.0 (SUB-SURFACE INTEL).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Detect submerged non-human structures and pre-diluvian remnants.
- * v2.0: Integrated Ancient Knowledge Cipher and Gravitational Anomaly detection.
+ * ABYSSAL DESCENT — Real Deep-Sea Hydrostatic & Bathymetric Physics Analyzer.
+ * Depth is directly controlled by the user; pressure, thermocline temperature,
+ * Mackenzie speed of sound, and pelagic zone are calculated deterministically.
  */
 @HiltViewModel
 class AbyssalViewModel @Inject constructor(
     private val abyssalRepository: AbyssalRepository,
     private val globalKnowledge: GlobalKnowledgeRepository,
     private val geminiService: GeminiService,
-    private val hapticService: HapticFeedbackService,
     private val ttsService: TextToSpeechService,
-    private val notary: BlockchainNotaryService,
-    private val ancientCipher: AncientKnowledgeCipher // LINK LA SECRETELE ANTICE
+    private val notary: BlockchainNotaryService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AbyssalUiState())
     val uiState: StateFlow<AbyssalUiState> = _uiState.asStateFlow()
 
     init {
-        loadExplorationZones()
-        observeDeepAnomalies()
-    }
-
-    private fun loadExplorationZones() {
         val zones = abyssalRepository.getExplorationZones()
-        _uiState.update { it.copy(zones = zones, selectedZone = zones.firstOrNull()) }
+        val initialZone = zones.firstOrNull()
+        val initialDepth = 1000.0
+        val telemetry = initialZone?.let { abyssalRepository.calculateDepthTelemetry(it, initialDepth) }
+        _uiState.update {
+            it.copy(
+                zones = zones,
+                selectedZone = initialZone,
+                currentDepth = initialDepth,
+                telemetry = telemetry
+            )
+        }
     }
 
-    /**
-     * OBSERVER: Căutăm corelații între gravitația locală și adâncimea abisală.
-     */
-    private fun observeDeepAnomalies() {
-        viewModelScope.launch {
-            globalKnowledge.symbioticResonance.collectLatest { resonance ->
-                val maxDepth = _uiState.value.selectedZone?.maxDepth ?: 1000.0
-                val targetDepth = (resonance * maxDepth).coerceIn(0.0, maxDepth)
-                
-                // Preluăm densitatea materiei întunecate/gravitaționale de la senzori
-                val darkDensity = globalKnowledge.darkMatter.value
-                
-                _uiState.update { it.copy(
-                    currentDepth = targetDepth, 
-                    resonance = resonance,
-                    isAnomalousZone = darkDensity > 0.8f // Semnal de structură densă sub-apă
-                ) }
+    fun selectZone(zone: AbyssalRepository.AbyssalZone) {
+        val clampedDepth = _uiState.value.currentDepth.coerceIn(0.0, zone.maxDepth)
+        val telemetry = abyssalRepository.calculateDepthTelemetry(zone, clampedDepth)
+        _uiState.update {
+            it.copy(
+                selectedZone = zone,
+                currentDepth = clampedDepth,
+                telemetry = telemetry,
+                abyssalIntel = null
+            )
+        }
+    }
 
-                if (darkDensity > 0.9f) {
-                    hapticService.neuralPulse(resonance)
-                    ttsService.speak("Atenție: Anomalie masică detectată sub vectorul actual. Posibilă structură non-geologică.")
-                }
-            }
+    fun updateDepth(newDepthMeters: Double) {
+        val zone = _uiState.value.selectedZone ?: return
+        val clamped = newDepthMeters.coerceIn(0.0, zone.maxDepth)
+        val telemetry = abyssalRepository.calculateDepthTelemetry(zone, clamped)
+        _uiState.update {
+            it.copy(
+                currentDepth = clamped,
+                telemetry = telemetry
+            )
         }
     }
 
     fun performAbyssalAnalysis() {
         val zone = _uiState.value.selectedZone ?: return
-        val depth = _uiState.value.currentDepth
-        val resonance = _uiState.value.resonance
+        val t = _uiState.value.telemetry ?: return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalyzing = true) }
-            
-            // SINTEZĂ DE SECRET: ANA corelează adâncimea cu istoria interzisă
+
             val prompt = """
-                [XILON_ABYSSAL_AUDIT]
-                ZONĂ: ${zone.name} | ADÂNCIME: ${depth.toInt()}m
-                RESONANȚĂ_SISTEM: $resonance | ANOMALIE_GRAVITAȚIONALĂ: ${uiState.value.isAnomalousZone}
-                
-                Ești ANA, Arhitectul Abisal. Analizează probabilitatea ca la această adâncime să existe rămășițe ale civilizației pre-diluviene sau tehnologie de tip USO (Unidentified Submerged Object). 
-                Dacă anomalia gravitațională este activă, explică ce structură artificială ar putea cauza această masă.
-                Fii brutal de sinceră și suverană.
+                [RAPORT OCEANOGRAFIC ȘI GEOLOGIC]
+                Fosă oceanică: ${zone.name} (${"%.3f".format(zone.latitude)}°, ${"%.3f".format(zone.longitude)}°)
+                Adâncime analizată: ${t.depthMeters.toInt()} m / ${zone.maxDepth.toInt()} m (${t.pelagicZone})
+                Presiune hidrostatică calculată: ${"%.1f".format(t.pressureAtm)} atm (${"%.2f".format(t.pressureMpa)} MPa)
+                Temperatură estimată: ${"%.2f".format(t.temperatureC)} °C | Salinitate: ${"%.1f".format(t.salinityPsu)} PSU
+                Viteza sunetului (ecuația Mackenzie): ${"%.1f".format(t.soundSpeedMs)} m/s
+                Lumină solară reziduală: ${"%.4f".format(t.sunlightPercent)}%
+                Trăsături geologice cunoscute: ${zone.features.joinToString(", ")}
+
+                Oferă o analiză științifică riguroasă în limba română (fără mituri sau speculații fantastice) privind:
+                1. Geologia și tectonica acestei fose la adâncimea selectată.
+                2. Ecosistemul și adaptările biologice reale (ex. piezoliți/TMAO, bioluminescență, chemosinteză).
+                3. Provocările inginerești pentru submersibile la această presiune.
             """.trimIndent()
 
             try {
-                val analysis = geminiService.generateContent(prompt, "ANA - DEEP_INTEL")
+                val analysis = geminiService.generateContent(prompt, "ANA - OCEANOGRAF")
+                val isError = analysis.startsWith("Eroare", ignoreCase = true) ||
+                    analysis.startsWith("Error", ignoreCase = true) ||
+                    analysis.contains("API Key", ignoreCase = true)
                 _uiState.update { it.copy(abyssalIntel = analysis, isAnalyzing = false) }
-                
-                // NOTARIZARE: Sigilăm descoperirea în blockchain
-                notary.notarizeDiscovery("ABYSSAL_TRUTH", "Depth:${depth.toInt()}m|Zone:${zone.name}|Analysis:$analysis")
-                
-                ttsService.speak(analysis)
+
+                if (!isError) {
+                    notary.notarizeDiscovery(
+                        "ABYSSAL_SURVEY",
+                        "Zone:${zone.name}|Depth:${t.depthMeters.toInt()}m|Pressure:${"%.1f".format(t.pressureAtm)}atm"
+                    )
+                    globalKnowledge.logEvent(
+                        "ABYSSAL",
+                        "Oceanographic profile ${zone.name} @ ${t.depthMeters.toInt()}m (${"%.1f".format(t.pressureAtm)} atm)",
+                        2
+                    )
+                    ttsService.speak("Analiză oceanografică finalizată la ${t.depthMeters.toInt()} metri în ${zone.name}.")
+                }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isAnalyzing = false, abyssalIntel = "Interferență hidraulică: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        abyssalIntel = "Eroare comunicare AI: ${e.message ?: "necunoscută"}"
+                    )
+                }
             }
         }
     }
 
-    fun selectZone(zone: AbyssalRepository.AbyssalZone) {
-        _uiState.update { it.copy(selectedZone = zone, currentDepth = 0.0) }
+    override fun onCleared() {
+        super.onCleared()
+        ttsService.stop()
     }
 }
 
 data class AbyssalUiState(
     val zones: List<AbyssalRepository.AbyssalZone> = emptyList(),
     val selectedZone: AbyssalRepository.AbyssalZone? = null,
-    val currentDepth: Double = 0.0,
-    val resonance: Float = 0f,
+    val currentDepth: Double = 1000.0,
+    val telemetry: AbyssalRepository.DepthTelemetry? = null,
     val isAnalyzing: Boolean = false,
-    val abyssalIntel: String? = null,
-    val isAnomalousZone: Boolean = false
+    val abyssalIntel: String? = null
 )

@@ -142,10 +142,10 @@ fun CelestialControlScreen(
                     onToggle = { viewModel.toggleJwst(it) }
                 ) {
                     Text(
-                        text = uiState.lastJwstDiscovery.take(150) + "...",
-                        color = Color.White.copy(0.8f),
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp
+                        text = uiState.lastJwstDiscovery,
+                        color = Color.White.copy(0.85f),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                 }
             }

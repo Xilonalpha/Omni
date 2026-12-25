@@ -33,7 +33,7 @@ class SolarShieldService @Inject constructor(
     private val noaaXrayUrl = "https://services.swpc.noaa.gov/json/goes/primary/xray-fluxes.json"
     private val secondaryXrayUrl = "https://services.swpc.noaa.gov/json/goes/secondary/xray-fluxes.json"
     private val summaryXrayUrl = "https://services.swpc.noaa.gov/json/goes/primary/xrays-7-day.json"
-    private val noaaKpUrl = "https://services.swpc.noaa.gov/products/noaa-scales.json"
+    private val noaaKpUrl = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"
 
     fun startMonitoring() {
         scope.launch {
@@ -90,7 +90,6 @@ class SolarShieldService @Inject constructor(
             ))
 
             if (stormClass != "Quiet") {
-                // FIXED: recordDiscovery is a suspend function, now launched in scope
                 scope.launch {
                     xilonProf.recordDiscovery("SOLAR_ACTIVITY", "Class $stormClass detected. Flux: $fluxValue", 4)
                 }
@@ -104,14 +103,22 @@ class SolarShieldService @Inject constructor(
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     val body = response.body?.string() ?: return
-                    val rawKp = if (body.contains("current_value")) {
-                        body.substringAfter("current_value\":").substringBefore(",").trim().toDoubleOrNull() ?: 0.0
-                    } else 0.0
-                    globalKnowledge.updateSpaceWeather(globalKnowledge.spaceWeather.value.copy(
-                        kpIndex = rawKp.toInt(), rawKpIndex = rawKp
-                    ))
+                    val rows = org.json.JSONArray(body)
+                    // Row 0 is header ["time_tag","Kp","a_running","station_count"]; last row is latest real Kp
+                    if (rows.length() > 1) {
+                        val latestRow = rows.optJSONArray(rows.length() - 1) ?: return
+                        val rawKp = latestRow.optString(1).toDoubleOrNull() ?: return
+                        globalKnowledge.updateSpaceWeather(
+                            globalKnowledge.spaceWeather.value.copy(
+                                kpIndex = rawKp.toInt(),
+                                rawKpIndex = rawKp
+                            )
+                        )
+                    }
                 }
             }
-        } catch (e: Exception) { }
+        } catch (e: Exception) {
+            Timber.w(e, "NOAA Kp fetch failed")
+        }
     }
 }

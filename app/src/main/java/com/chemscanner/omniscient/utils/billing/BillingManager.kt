@@ -112,12 +112,12 @@ class BillingManager @Inject constructor(
         )
         val queryParams = QueryProductDetailsParams.newBuilder().setProductList(productList).build()
 
-        billingClient.queryProductDetailsAsync(queryParams) { result, productDetailsResult ->
+        billingClient.queryProductDetailsAsync(queryParams) { result, productDetailsList ->
             if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                 Timber.e("BillingManager: product details query failed (${result.responseCode}) - is '$PRO_PRODUCT_ID' configured in Play Console?")
                 return@queryProductDetailsAsync
             }
-            val productDetails = productDetailsResult.productDetailsList.firstOrNull { it.productId == PRO_PRODUCT_ID }
+            val productDetails = productDetailsList.firstOrNull { it.productId == PRO_PRODUCT_ID }
             if (productDetails == null) {
                 Timber.e("BillingManager: '$PRO_PRODUCT_ID' not found - create this in-app product in Play Console first.")
                 return@queryProductDetailsAsync

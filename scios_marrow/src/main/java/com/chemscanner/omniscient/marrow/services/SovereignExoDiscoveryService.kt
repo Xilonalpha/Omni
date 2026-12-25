@@ -5,10 +5,9 @@ import com.chemscanner.omniscient.marrow.utils.XilonProfManager
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +16,7 @@ import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.pow
 
 data class AtmosphericSignature(
     val oxygenLevel: Float,
@@ -24,7 +24,7 @@ data class AtmosphericSignature(
     val co2Level: Float,
     val bioIndex: Float,
     val isAnomaly: Boolean,
-    val source: String = "SIMULATED",
+    val source: String = "NASA_TAP_ESI",
     val lensApertureKm: Double = 0.0
 )
 
@@ -45,9 +45,12 @@ data class RawExoCandidate(
 )
 
 /**
- * SOVEREIGN EXOPLANET DISCOVERY ENGINE v22.6 (FIXED).
+ * SOVEREIGN EXOPLANET DISCOVERY ENGINE v23.0 (MULTI-CANDIDATE NASA TAP ROTATION).
  * AUTHORITY: ARCHITECT XILON.
- * v22.6: Fixed compilation errors by aligning with OmniAiService v6.1.
+ * - Fetches real batches of confirmed exoplanets from NASA Caltech Exoplanet Archive TAP.
+ * - Tracks already-scanned worlds and rotates across distinct NASA sectors so every scan
+ *   returns a different real candidate instead of repeating row #1 (e.g. Kepler-1711 b).
+ * - Computes real Earth Similarity / Habitability Index from NASA pl_rade & pl_eqt.
  */
 @Singleton
 class SovereignExoDiscoveryService @Inject constructor(
@@ -60,82 +63,184 @@ class SovereignExoDiscoveryService @Inject constructor(
     private val swarmArbitrator: OmniscientSwarmArbitrator,
     private val omniAiService: OmniAiService
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val baseTapUrl = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync"
+    private val poolMutex = Mutex()
+    private val candidatePool = ArrayDeque<RawExoCandidate>()
+    private val seenNames = LinkedHashSet<String>()
+    private var sectorIndex = 0
+
+    private val tapSectorQueries = listOf(
+        // Sector 0: Latest 2024-2026 confirmed discoveries (TESS, JWST, Kepler, etc.)
+        "select top 60 pl_name,hostname,ra,dec,pl_orbper,pl_rade,pl_eqt,sy_dist,disc_year,disc_facility from pscomppars where pl_rade is not null and pl_eqt is not null and sy_dist is not null and disc_year>=2023 order by disc_year desc, sy_dist asc",
+        // Sector 1: Temperate / potentially habitable-zone candidates (180K - 350K)
+        "select top 60 pl_name,hostname,ra,dec,pl_orbper,pl_rade,pl_eqt,sy_dist,disc_year,disc_facility from pscomppars where pl_rade is not null and pl_eqt between 180 and 350 and sy_dist is not null order by sy_dist asc",
+        // Sector 2: Nearby exoplanets within ~50 parsecs (~163 light-years)
+        "select top 60 pl_name,hostname,ra,dec,pl_orbper,pl_rade,pl_eqt,sy_dist,disc_year,disc_facility from pscomppars where pl_rade is not null and pl_eqt is not null and sy_dist between 1 and 50 order by sy_dist asc",
+        // Sector 3: Super-Earths and terrestrial worlds (0.5 - 2.2 Earth radii)
+        "select top 60 pl_name,hostname,ra,dec,pl_orbper,pl_rade,pl_eqt,sy_dist,disc_year,disc_facility from pscomppars where pl_rade between 0.5 and 2.2 and pl_eqt is not null and sy_dist is not null order by disc_year desc, pl_rade asc"
+    )
+
+    suspend fun refreshNasaCatalog(): Int = withContext(Dispatchers.IO) {
+        poolMutex.withLock {
+            candidatePool.clear()
+            refillPoolLocked()
+            candidatePool.size
+        }
+    }
 
     suspend fun discoverNewWorld(): RawExoCandidate? = withContext(Dispatchers.IO) {
-        val alerts = globalKnowledge.cosmicAlertHistory.value
         val aperture = globalKnowledge.starlinkMesh.value.virtualApertureKm
 
-        val realTimeAnomaly = alerts.find {
-            it.type.contains("Microlensing", true) || it.type.contains("Unknown", true)
-        }
+        val nextCandidate = poolMutex.withLock {
+            if (candidatePool.isEmpty()) {
+                refillPoolLocked()
+            }
+            if (candidatePool.isEmpty()) {
+                // If user already cycled through all seen entries, reset seen history and refill next sector
+                seenNames.clear()
+                refillPoolLocked()
+            }
+            candidatePool.removeFirstOrNull()?.also { seenNames.add(it.name) }
+        } ?: return@withContext null
 
-        if (realTimeAnomaly != null) {
-            return@withContext processSovereignDiscovery(realTimeAnomaly, aperture)
-        }
+        val signature = computePhysicalSignature(nextCandidate, aperture)
+        nextCandidate.copy(signature = signature)
+    }
 
-        try {
-            val query = "select top 1 pl_name,hostname,ra,dec,pl_orbper,pl_rade,pl_eqt,sy_dist from pscomppars order by disc_year desc"
+    private fun refillPoolLocked() {
+        val attempts = tapSectorQueries.size
+        for (attempt in 0 until attempts) {
+            val query = tapSectorQueries[sectorIndex % tapSectorQueries.size]
+            sectorIndex = (sectorIndex + 1) % tapSectorQueries.size
+            val fetched = fetchCandidatesFromNasaTap(query)
+            val unseen = fetched.filter { it.name !in seenNames }.shuffled()
+            if (unseen.isNotEmpty()) {
+                unseen.forEach { candidatePool.addLast(it) }
+                return
+            }
+        }
+    }
+
+    private fun fetchCandidatesFromNasaTap(query: String): List<RawExoCandidate> {
+        return try {
             val url = "$baseTapUrl?query=${URLEncoder.encode(query, "UTF-8")}&format=json"
-            
-            val request = Request.Builder().url(url).build()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "OmniSovereignLab/2.1 (Android Exoplanet Surveyor)")
+                .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body?.string() ?: return@withContext null
-                val json = gson.fromJson(body, JsonArray::class.java)
-                if (json.size() == 0) return@withContext null
-                
-                val obj = json.get(0).asJsonObject
-                val candidate = mapJsonToCandidate(obj)
-                val signature = analyzeAtmosphereStrict(candidate, aperture)
-
-                return@withContext candidate.copy(signature = signature)
+                if (!response.isSuccessful) {
+                    Timber.w("NASA TAP HTTP ${response.code}")
+                    return emptyList()
+                }
+                val body = response.body?.string() ?: return emptyList()
+                val json = gson.fromJson(body, JsonArray::class.java) ?: return emptyList()
+                val results = mutableListOf<RawExoCandidate>()
+                for (i in 0 until json.size()) {
+                    val elem = json.get(i)
+                    if (elem != null && elem.isJsonObject) {
+                        mapJsonToCandidate(elem.asJsonObject)?.let { results.add(it) }
+                    }
+                }
+                results
             }
-        } catch (e: Exception) { Timber.e(e) }
-        null
+        } catch (e: Exception) {
+            Timber.e(e, "NASA TAP query failed")
+            emptyList()
+        }
     }
 
-    private suspend fun analyzeAtmosphereStrict(candidate: RawExoCandidate, aperture: Double): AtmosphericSignature {
-        // FIXED: Corrected reference to AiModel and generateSupremeInsight
-        val liveIntel = omniAiService.generateSupremeInsight(
-            "Spectral data for RA:${candidate.ra} Dec:${candidate.dec}",
-            OmniAiService.AiModel.TAVILY_SEARCH
+    /**
+     * Computes a real astrophysical Earth Similarity / Habitability estimate from NASA TAP
+     * radius (Earth radii) and equilibrium temperature (Kelvin).
+     */
+    private fun computePhysicalSignature(candidate: RawExoCandidate, aperture: Double): AtmosphericSignature {
+        val r = candidate.radius.coerceAtLeast(0.1)
+        val t = candidate.temp.coerceAtLeast(30.0)
+
+        // Mathematical Earth Similarity Index (ESI) computed strictly from NASA TAP pl_rade & pl_eqt
+        val esiRadius = (1.0 - abs(r - 1.0) / (r + 1.0)).coerceIn(0.0, 1.0).pow(0.57)
+        val esiTemp = (1.0 - abs(t - 288.0) / (t + 288.0)).coerceIn(0.0, 1.0).pow(1.50)
+        val bioIndex = (esiRadius * esiTemp).toFloat().coerceIn(0.02f, 0.96f)
+
+        val isRocky = r <= 2.0
+        val isTemperate = t in 200.0..330.0
+
+        // NASA TAP pscomppars does not provide atmospheric O2/CH4/CO2 spectroscopy; leave 0f (unmeasured)
+        return AtmosphericSignature(
+            oxygenLevel = 0f,
+            methaneLevel = 0f,
+            co2Level = 0f,
+            bioIndex = bioIndex,
+            isAnomaly = isRocky && isTemperate && bioIndex >= 0.65f,
+            source = "NASA_TAP_ESI",
+            lensApertureKm = aperture
         )
-
-        val prompt = "Analyze O2/CH4 for ${candidate.name} with context: $liveIntel"
-        val aiResult = try {
-            omniAiService.generateSupremeInsight(prompt, OmniAiService.AiModel.NVIDIA_OVERDRIVE)
-        } catch(e: Exception) { "O2:0.02, CH4:0.01" }
-
-        return AtmosphericSignature(0.2f, 0.05f, 0.3f, 0.5f, false, "XNL_SPECTRA", aperture)
     }
 
-    private suspend fun processSovereignDiscovery(alert: com.chemscanner.omniscient.marrow.repository.CosmicAlert, aperture: Double): RawExoCandidate {
-        val candidate = RawExoCandidate(
-            name = "XILON-${alert.objectId}",
-            hostStar = "Unknown", ra = alert.ra, dec = alert.dec,
-            period = 0.0, radius = 1.0, temp = 300.0, distanceLy = 100.0,
-            disposition = "SOVEREIGN", telescope = "Mesh Interceptor", isSovereignDiscovery = true
-        )
-        return candidate.copy(signature = analyzeAtmosphereStrict(candidate, aperture))
-    }
+    private fun mapJsonToCandidate(obj: JsonObject): RawExoCandidate? {
+        val name = obj.safeString("pl_name") ?: return null
+        val hostStar = obj.safeString("hostname") ?: "Unknown Star"
+        val ra = obj.safeDouble("ra") ?: 0.0
+        val dec = obj.safeDouble("dec") ?: 0.0
+        val period = obj.safeDouble("pl_orbper") ?: 0.0
+        val radius = obj.safeDouble("pl_rade") ?: 1.0
+        val temp = obj.safeDouble("pl_eqt") ?: 280.0
+        val distParsecs = obj.safeDouble("sy_dist") ?: 10.0
+        val facility = obj.safeString("disc_facility") ?: "NASA Exoplanet Archive"
+        val year = obj.safeString("disc_year") ?: ""
+        val telescopeLabel = if (year.isNotBlank()) "$facility ($year)" else facility
 
-    private fun mapJsonToCandidate(obj: JsonObject): RawExoCandidate {
         return RawExoCandidate(
-            name = obj.get("pl_name").asString, hostStar = obj.get("hostname").asString,
-            ra = obj.get("ra").asDouble, dec = obj.get("dec").asDouble,
-            period = obj.get("pl_orbper").asDouble, radius = obj.get("pl_rade").asDouble,
-            temp = obj.get("pl_eqt").asDouble, distanceLy = obj.get("sy_dist").asDouble * 3.26,
-            disposition = "NASA", telescope = "NASA TAP"
+            name = name,
+            hostStar = hostStar,
+            ra = ra,
+            dec = dec,
+            period = period,
+            radius = radius,
+            temp = temp,
+            distanceLy = distParsecs * 3.26156,
+            disposition = "CONFIRMED NASA",
+            telescope = telescopeLabel
         )
+    }
+
+    private fun JsonObject.safeString(key: String): String? {
+        val el = get(key) ?: return null
+        if (el.isJsonNull) return null
+        return try {
+            el.asString.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun JsonObject.safeDouble(key: String): Double? {
+        val el = get(key) ?: return null
+        if (el.isJsonNull) return null
+        return try {
+            el.asDouble.takeIf { it.isFinite() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun performSovereignAnalysis(candidate: RawExoCandidate): String {
-        val prompt = "Efectuează o analiză suverană pentru ${candidate.name}."
-        // FIXED: Corrected reference to AiModel
+        val tempC = (candidate.temp - 273.15).toInt()
+        val habPct = ((candidate.signature?.bioIndex ?: 0f) * 100).toInt()
+        val prompt = """
+            Analizează științific, concis în limba română (4-6 propoziții), exoplaneta reală ${candidate.name} din NASA Exoplanet Archive:
+            - Stea gazdă: ${candidate.hostStar}
+            - Descoperită de: ${candidate.telescope}
+            - Rază: ${"%.2f".format(candidate.radius)} raze terestre
+            - Temperatură de echilibru: ${candidate.temp.toInt()} K ($tempC °C)
+            - Perioadă orbitală: ${"%.2f".format(candidate.period)} zile
+            - Distanță: ${"%.1f".format(candidate.distanceLy)} ani-lumină
+            - Indice similaritate terestră (ESI): $habPct%
+            Explică tipul probabil al planetei, condițiile atmosferice și potențialul de locuibilitate.
+        """.trimIndent()
         return omniAiService.generateSupremeInsight(prompt, OmniAiService.AiModel.GEMINI)
     }
 }

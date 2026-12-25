@@ -1,42 +1,37 @@
 package com.chemscanner.omniscient.ui
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.Architecture
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chemscanner.omniscient.ui.viewmodels.NeuroBioViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlin.math.cos
-import kotlin.math.sin
 
 @AndroidEntryPoint
 class NeuroBioActivity : AppCompatActivity() {
@@ -61,155 +56,178 @@ fun NeuroBioScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
-    val infiniteTransition = rememberInfiniteTransition(label = "weaver")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f, targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "pulse"
-    )
+    val context = LocalContext.current
+    var requestText by remember { mutableStateOf("") }
+    val amber = Color(0xFFFFAB40)
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("NEURO-BIO WEAVER", color = Color(0xFFFFAB40), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black))
-                        Text("NEURAL ENERGY: ${uiState.availableEnergy.toInt()} mJ", color = Color.White.copy(0.5f), fontSize = 8.sp)
+                        Text(
+                            "NEURO-BIO ARCHITECT",
+                            color = amber,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 2.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        val neuron = uiState.currentNeuron
+                        Text(
+                            if (neuron != null) "${neuron.region} • V_rest = -70 mV • Complexitate ${neuron.synapseComplexity}/10"
+                            else "MODELARE CIRCUITE NEURONALE",
+                            color = Color.White.copy(0.6f),
+                            fontSize = 9.sp
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black.copy(0.9f))
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFF0A0806))
             )
         },
-        containerColor = Color.Black
+        containerColor = Color(0xFF0A0806)
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            
-            // 1. SYNAPTIC WEB (Background)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val color = Color(0xFFFFAB40).copy(alpha = 0.1f)
-                val center = Offset(size.width / 2, size.height / 2)
-                
-                for (i in 0..12) {
-                    val angle = (i * 30f) * (Math.PI / 180f).toFloat()
-                    val start = Offset(
-                        center.x + cos(angle) * 100f,
-                        center.y + sin(angle) * 100f
-                    )
-                    val end = Offset(
-                        center.x + cos(angle) * 400f * pulseScale,
-                        center.y + sin(angle) * 400f * pulseScale
-                    )
-                    drawLine(color.copy(0.3f), start, end, 2f)
-                    drawCircle(color.copy(0.6f), radius = 6f, center = end)
-                }
-                drawCircle(color, radius = 120f, center = center, style = Stroke(2f))
-            }
-
-            Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                
-                // 2. NEURON MODEL SELECTOR
-                Text("SELECT NEURON TYPE", color = Color.White.copy(0.6f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(uiState.availableNeurons) { neuron ->
-                        val isSelected = uiState.currentNeuron?.id == neuron.id
-                        Surface(
-                            onClick = { viewModel.selectNeuron(neuron) },
-                            color = if (isSelected) Color(0xFFFFAB40).copy(0.2f) else Color.White.copy(0.05f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Color(0xFFFFAB40) else Color.White.copy(0.2f))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("SELECTEAZĂ MODEL NEURONAL", color = Color.White.copy(0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(uiState.availableNeurons) { neuron ->
+                    val isSelected = uiState.currentNeuron?.id == neuron.id
+                    Surface(
+                        onClick = { viewModel.selectNeuron(neuron) },
+                        color = if (isSelected) amber.copy(0.20f) else Color.White.copy(0.05f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (isSelected) amber else Color.White.copy(0.16f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp).width(120.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(modifier = Modifier.padding(12.dp).width(110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Adjust, null, tint = if(isSelected) Color(0xFFFFAB40) else Color.White, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text(neuron.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text(neuron.type, color = Color.White.copy(0.5f), fontSize = 8.sp)
-                            }
+                            Icon(Icons.Default.Adjust, contentDescription = null, tint = if (isSelected) amber else Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.height(6.dp))
+                            Text(neuron.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("${neuron.type} • ${neuron.region}", color = Color.White.copy(0.55f), fontSize = 8.sp, maxLines = 1)
                         }
                     }
                 }
+            }
 
-                Spacer(Modifier.height(16.dp))
+            // Experiment presets
+            if (uiState.experiments.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(uiState.experiments) { exp ->
+                        AssistChip(
+                            onClick = { requestText = "${exp.title}: ${exp.objective}" },
+                            label = { Text(exp.title, fontSize = 10.sp, color = Color.White) }
+                        )
+                    }
+                }
+            }
 
-                // 3. WEAVING CONSOLE (Input)
-                var requestText by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = requestText,
-                    onValueChange = { requestText = it },
-                    label = { Text("Describe Neural Path (e.g. Cognitive Shield)", color = Color.White.copy(0.5f)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFFFFAB40),
-                        unfocusedBorderColor = Color.White.copy(0.2f),
-                        cursorColor = Color(0xFFFFAB40),
-                        focusedLabelColor = Color(0xFFFFAB40),
-                        unfocusedLabelColor = Color.White.copy(0.5f),
-                    ),
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White)
-                )
+            OutlinedTextField(
+                value = requestText,
+                onValueChange = { requestText = it },
+                label = { Text("Obiectiv circuit neuronal (ex. Plasticitate LTP hipocampală)", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = amber,
+                    unfocusedBorderColor = Color.White.copy(0.22f),
+                    cursorColor = amber,
+                    focusedLabelColor = amber,
+                    unfocusedLabelColor = Color.White.copy(0.55f)
+                ),
+                textStyle = TextStyle(color = Color.White, fontSize = 12.sp)
+            )
 
-                Spacer(Modifier.height(16.dp))
+            // Status / Export feedback
+            uiState.statusMessage?.let { msg ->
+                Text(msg, color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
 
-                // 4. GENERATED ARCHITECTURE
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (uiState.aiNeuralDesign != null) {
+            // Generated blueprint area
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    uiState.isGenerating -> {
+                        Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = amber)
+                            Spacer(Modifier.height(12.dp))
+                            Text("PROIECTARE CIRCUIT SINAPTIC...", color = amber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                    uiState.aiNeuralDesign != null -> {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            color = Color.Black.copy(0.6f),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFAB40).copy(0.3f))
+                            color = Color(0xFF14100B),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, amber.copy(0.35f))
                         ) {
-                            Column(modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                            Column(modifier = Modifier.padding(14.dp).verticalScroll(rememberScrollState())) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Architecture, null, tint = Color(0xFFFFAB40), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Architecture, contentDescription = null, tint = amber, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("SYNAPTIC BLUEPRINT", color = Color(0xFFFFAB40), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                    Text(
+                                        "BLUEPRINT SINAPTIC (${uiState.notaryHash?.take(8) ?: "LOCAL"})",
+                                        color = amber,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(uiState.aiNeuralDesign!!, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
                             }
                         }
-                    } else if (uiState.isGenerating) {
-                        Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = Color(0xFFFFAB40))
-                            Spacer(Modifier.height(16.dp))
-                            Text("WEAVING SINAPSES...", color = Color(0xFFFFAB40), fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Icon(Icons.Default.Hub, null, tint = Color.White.copy(0.05f), modifier = Modifier.size(150.dp).align(Alignment.Center))
+                    }
+                    else -> {
+                        Icon(
+                            Icons.Default.Hub,
+                            contentDescription = null,
+                            tint = Color.White.copy(0.08f),
+                            modifier = Modifier.size(120.dp).align(Alignment.Center)
+                        )
                     }
                 }
+            }
 
-                Spacer(Modifier.height(24.dp))
+            // Action Buttons (Generate + REAL A4 PDF Export)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { viewModel.generateNeuralNetwork(requestText) },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = amber),
+                    enabled = !uiState.isGenerating && requestText.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.Black)
+                    Spacer(Modifier.width(8.dp))
+                    Text("GENEREAZĂ CIRCUIT", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
 
-                // 5. ACTION BUTTONS
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
-                        onClick = { viewModel.generateNeuralNetwork(requestText) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFAB40)),
-                        enabled = !uiState.isGenerating && requestText.isNotBlank()
+                if (uiState.isExportReady) {
+                    IconButton(
+                        onClick = {
+                            viewModel.exportCurrentDesign { file ->
+                                val msg = if (file != null) "PDF exportat: ${file.name}" else "Export PDF eșuat."
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .size(52.dp)
+                            .background(Color.White.copy(0.12f), RoundedCornerShape(14.dp))
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Bolt, null, tint = Color.Black)
-                            Spacer(Modifier.width(8.dp))
-                            Text("WEAVE NETWORK", color = Color.Black, fontWeight = FontWeight.Black)
-                        }
-                    }
-                    
-                    if (uiState.isBioLinkReady) {
-                        IconButton(
-                            onClick = { viewModel.exportCurrentDesign { } },
-                            modifier = Modifier.size(56.dp).background(Color.White.copy(0.1f), RoundedCornerShape(16.dp))
-                        ) {
-                            Icon(Icons.Default.PictureAsPdf, null, tint = Color.White)
-                        }
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF", tint = Color.White)
                     }
                 }
             }

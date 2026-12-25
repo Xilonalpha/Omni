@@ -2,10 +2,10 @@ package com.chemscanner.omniscient.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository // FIXED IMPORT
-import com.chemscanner.omniscient.marrow.repository.NeuroPhysRepository // FIXED IMPORT
-import com.chemscanner.omniscient.marrow.services.HapticFeedbackService // FIXED IMPORT
-import com.chemscanner.omniscient.marrow.services.NeuroSensorService // FIXED IMPORT
+import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
+import com.chemscanner.omniscient.marrow.repository.NeuroPhysRepository
+import com.chemscanner.omniscient.marrow.services.HapticFeedbackService
+import com.chemscanner.omniscient.marrow.services.NeuroSensorService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.sqrt
 
 @HiltViewModel
 class NeuroPhysViewModel @Inject constructor(
@@ -26,6 +27,9 @@ class NeuroPhysViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(NeuroPhysUiState())
     val uiState: StateFlow<NeuroPhysUiState> = _uiState.asStateFlow()
 
+    private var wasCentered = false
+    private var lastSteadinessTickMs = 0L
+
     init {
         loadScenarios()
         startSensorMonitoring()
@@ -36,67 +40,88 @@ class NeuroPhysViewModel @Inject constructor(
         _uiState.update { it.copy(scenarios = scenarios, currentScenario = scenarios.firstOrNull()) }
     }
 
-    private fun startSensorMonitoring() {
-        viewModelScope.launch {
-            neuroSensorService.getBrainWaveStream().collectLatest { waveState ->
-                _uiState.update { it.copy(brainWaveState = waveState) }
-                processPhysicsLogic(waveState)
-                
-                // Update Global Sci-OS Sync
-                val syncFactor = (waveState.alpha * 0.7f + waveState.beta * 0.3f).coerceIn(0f, 1f)
-                globalKnowledge.updateBioSync(syncFactor)
-                
-                // Haptic Feedback for Neuro-Sync
-                if (waveState.alpha > 0.8f) {
-                    hapticService.neuralPulse(waveState.alpha)
-                }
-            }
-        }
+    fun resumeSensors() {
+        neuroSensorService.startMonitoring()
     }
 
-    private fun processPhysicsLogic(waveState: NeuroSensorService.BrainWaveState) {
-        val scenario = _uiState.value.currentScenario ?: return
-        
-        when (scenario.id) {
-            "telekinetic_ball" -> {
-                val isFocused = waveState.alpha > 0.7f
-                val targetX = if (isFocused) waveState.commandX else 0f
-                val targetY = if (isFocused) waveState.commandY else 0f
-                
-                if (isFocused && !_uiState.value.isMentalControlActive) {
-                    hapticService.lightTick() 
+    fun pauseSensors() {
+        neuroSensorService.stopMonitoring()
+    }
+
+    private fun startSensorMonitoring() {
+        neuroSensorService.startMonitoring()
+        viewModelScope.launch {
+            neuroSensorService.getBrainWaveStream().collectLatest { state ->
+                val history = (_uiState.value.tremorHistory + state.tremorRmsMs2).takeLast(60)
+                val peak = maxOf(_uiState.value.peakTremorMs2, state.tremorRmsMs2)
+
+                // Real 2D tilt ball displacement mapped to dp (-90..+90 dp)
+                val ballX = (state.commandX * 90f).coerceIn(-90f, 90f)
+                val ballY = (state.commandY * 90f).coerceIn(-90f, 90f)
+                val distFromCenter = sqrt(ballX * ballX + ballY * ballY)
+                val isCentered = distFromCenter < 18f
+
+                if (isCentered && !wasCentered) {
+                    hapticService.lightTick()
+                }
+                wasCentered = isCentered
+
+                // Real steadiness hold test (RMS < 0.25 m/s²)
+                val now = System.currentTimeMillis()
+                val dtSec = if (lastSteadinessTickMs == 0L) 0.05f else ((now - lastSteadinessTickMs) / 1000f).coerceIn(0f, 0.2f)
+                lastSteadinessTickMs = now
+
+                val isSteady = state.tremorRmsMs2 < 0.25f && state.gyroMagnitudeRadS < 0.20f
+                val prevHold = _uiState.value.steadinessHoldSec
+                val newHold = if (isSteady) prevHold + dtSec else (prevHold - dtSec * 1.5f).coerceAtLeast(0f)
+                val bestHold = maxOf(_uiState.value.bestHoldSec, newHold)
+                val charge = (newHold / 10f).coerceIn(0f, 1f)
+
+                if (charge >= 1.0f && _uiState.value.mentalEnergyCharge < 1.0f) {
+                    hapticService.heavyImpact()
+                    globalKnowledge.logEvent(
+                        "IMU_LAB",
+                        "Test stabilitate complet (10s sub 0.25 m/s² RMS).",
+                        importance = 3
+                    )
                 }
 
-                _uiState.update { it.copy(
-                    objectPositionX = targetX,
-                    objectPositionY = targetY,
-                    isMentalControlActive = isFocused
-                ) }
-            }
-            "electromagnetic_pulse" -> {
-                if (waveState.alpha > 0.9f) {
-                    _uiState.update { it.copy(mentalEnergyCharge = (it.mentalEnergyCharge + 0.015f).coerceIn(0f, 1f)) }
-                    if (_uiState.value.mentalEnergyCharge >= 1.0f) {
-                        hapticService.heavyImpact()
-                        globalKnowledge.logEvent("NEURO_BCI", "Electromagnetic peak achieved via mental focus.", importance = 4)
-                    }
-                } else {
-                    _uiState.update { it.copy(mentalEnergyCharge = (it.mentalEnergyCharge - 0.008f).coerceIn(0f, 1f)) }
-                }
-            }
-            "neural_integration" -> {
-                // Bridge to other modules
-                if (waveState.beta > 0.8f) {
-                    globalKnowledge.updateNeuralLoad((globalKnowledge.neuralLoad.value + 0.01f).coerceIn(0f, 1f))
+                _uiState.update {
+                    it.copy(
+                        brainWaveState = state,
+                        objectPositionX = ballX,
+                        objectPositionY = ballY,
+                        isMentalControlActive = isCentered,
+                        mentalEnergyCharge = charge,
+                        steadinessHoldSec = newHold,
+                        bestHoldSec = bestHold,
+                        tremorHistory = history,
+                        peakTremorMs2 = peak
+                    )
                 }
             }
         }
     }
 
     fun selectScenario(scenario: NeuroPhysRepository.NeuroScenario) {
-        _uiState.update { it.copy(currentScenario = scenario, mentalEnergyCharge = 0f) }
+        _uiState.update {
+            it.copy(
+                currentScenario = scenario,
+                mentalEnergyCharge = 0f,
+                steadinessHoldSec = 0f,
+                peakTremorMs2 = 0f
+            )
+        }
         hapticService.lightTick()
-        globalKnowledge.logEvent("NEURO_BCI", "Switched to scenario: ${scenario.title}", importance = 2)
+    }
+
+    fun resetPeak() {
+        _uiState.update { it.copy(peakTremorMs2 = 0f, steadinessHoldSec = 0f, bestHoldSec = 0f, mentalEnergyCharge = 0f) }
+    }
+
+    override fun onCleared() {
+        neuroSensorService.stopMonitoring()
+        super.onCleared()
     }
 }
 
@@ -107,5 +132,9 @@ data class NeuroPhysUiState(
     val objectPositionX: Float = 0f,
     val objectPositionY: Float = 0f,
     val isMentalControlActive: Boolean = false,
-    val mentalEnergyCharge: Float = 0f
+    val mentalEnergyCharge: Float = 0f,
+    val steadinessHoldSec: Float = 0f,
+    val bestHoldSec: Float = 0f,
+    val tremorHistory: List<Float> = emptyList(),
+    val peakTremorMs2: Float = 0f
 )

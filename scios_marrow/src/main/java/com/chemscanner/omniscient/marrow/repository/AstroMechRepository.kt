@@ -4,63 +4,66 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * SOVEREIGN ASTROMECH REPOSITORY v4.0 (NASA-SPEC DATA INTEGRITY).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Move from visualization to Astronomical Ephemeris Accuracy.
- * v4.0: Added RA/Dec Coordinates and Mass-to-Gravity Audit fields.
+ * ASTROMECH REPOSITORY v5.0 (VERIFIED NASA JPL J2000 KEPLERIAN PARAMETERS).
  */
 @Singleton
 class AstroMechRepository @Inject constructor() {
 
     data class CelestialBody(
         val name: String,
-        val mass: Double, // kg
-        val radius: Double, // km
+        val mass: Double,               // kg
+        val radius: Double,             // km
         val color: String,
         val type: String,
-        val ra: Double? = null, // Right Ascension
-        val dec: Double? = null // Declination
+        val ra: Double? = null,         // Right Ascension (deg)
+        val dec: Double? = null,        // Declination (deg)
+        val semiMajorAxisAu: Double = 0.0,      // AU (NASA JPL Fact Sheet)
+        val orbitalPeriodYears: Double = 0.0    // Sidereal years
     )
 
     data class AstroScenario(
         val id: String,
         val title: String,
         val description: String,
-        val initialGravity: Float,
-        val initialTimeScale: Float,
+        val initialGravity: Float,      // Stellar mass in Solar Masses (M_sun)
+        val initialTimeScale: Float,    // Simulation speed multiplier
         val bodies: List<CelestialBody>,
-        val epoch: String = "J2000.0" // Standard astronomical reference time
+        val epoch: String = "J2000.0"
     )
 
     fun getScenarios(): List<AstroScenario> {
         return listOf(
             AstroScenario(
                 id = "real_solar_system",
-                title = "Sol System (NASA Horizon Sync)",
-                description = "Simulare bazată pe coordonatele J2000.0. Masa Soarelui definește curbura spațiu-timp locală.",
-                initialGravity = 9.81f,
+                title = "Sistemul Solar (NASA JPL J2000)",
+                description = "Mecanica orbitală kepleriană reală (a în AU, T² = a³ / M★, v = √(GM/r)).",
+                initialGravity = 1.0f,
                 initialTimeScale = 1.0f,
                 bodies = listOf(
-                    CelestialBody("Sun", 1.989e30, 696340.0, "Orange", "Star", 0.0, 0.0),
-                    CelestialBody("Mercury", 3.285e23, 2439.7, "Gray", "Planet", 284.1, -23.4),
-                    CelestialBody("Venus", 4.867e24, 6051.8, "Yellow", "Planet", 51.5, 18.2),
-                    CelestialBody("Earth", 5.972e24, 6371.0, "Cyan", "Planet", 0.0, 0.0),
-                    CelestialBody("Mars", 6.39e23, 3389.5, "Red", "Planet", 124.6, 21.3),
-                    CelestialBody("Jupiter", 1.898e27, 69911.0, "Brown", "Planet", 32.4, -4.5),
-                    CelestialBody("Saturn", 5.683e26, 58232.0, "Gold", "Planet", 154.2, 10.1),
-                    CelestialBody("Uranus", 8.681e25, 25362.0, "LightBlue", "Planet", 45.1, 23.5),
-                    CelestialBody("Neptune", 1.024e26, 24622.0, "Blue", "Planet", 345.1, -12.1)
+                    CelestialBody("Soare", 1.9885e30, 696340.0, "Orange", "Star", 0.0, 0.0, 0.0, 0.0),
+                    CelestialBody("Mercur", 3.3011e23, 2439.7, "Gray", "Planet", 284.1, -23.4, 0.387, 0.241),
+                    CelestialBody("Venus", 4.8675e24, 6051.8, "Yellow", "Planet", 51.5, 18.2, 0.723, 0.615),
+                    CelestialBody("Pământ", 5.9724e24, 6371.0, "Cyan", "Planet", 0.0, 0.0, 1.000, 1.000),
+                    CelestialBody("Marte", 6.4171e23, 3389.5, "Red", "Planet", 124.6, 21.3, 1.524, 1.881),
+                    CelestialBody("Jupiter", 1.8982e27, 69911.0, "Brown", "Planet", 32.4, -4.5, 5.204, 11.862),
+                    CelestialBody("Saturn", 5.6834e26, 58232.0, "Gold", "Planet", 154.2, 10.1, 9.582, 29.457),
+                    CelestialBody("Uranus", 8.6810e25, 25362.0, "LightBlue", "Planet", 45.1, 23.5, 19.201, 84.020),
+                    CelestialBody("Neptun", 1.0241e26, 24622.0, "Blue", "Planet", 345.1, -12.1, 30.047, 164.79)
                 )
             ),
             AstroScenario(
-                id = "kepler_candidat_audit",
-                title = "Candidate Audit: K05948.01",
-                description = "Test de stabilitate pentru un sistem exoplanetar descoperit de TESS. Verifică rezonanța orbitală.",
-                initialGravity = 12.5f,
-                initialTimeScale = 0.5f,
+                id = "trappist_1_system",
+                title = "TRAPPIST-1 (NASA Exoplanet Archive)",
+                description = "Sistem compact de 7 exoplanete terestre în jurul unei stele pitice ultra-reci (0.0898 M☉).",
+                initialGravity = 0.09f,
+                initialTimeScale = 0.2f,
                 bodies = listOf(
-                    CelestialBody("Host Star", 2.4e30, 800000.0, "White", "Star", 286.4, 43.1),
-                    CelestialBody("Candidate 01", 8.5e24, 8200.0, "Magenta", "Planet", 286.42, 43.12)
+                    CelestialBody("TRAPPIST-1", 1.786e29, 82970.0, "Red", "Star", 346.62, -5.04, 0.0, 0.0),
+                    CelestialBody("TRAPPIST-1b", 8.20e24, 7110.0, "Orange", "Planet", 346.62, -5.04, 0.01154, 0.00414),
+                    CelestialBody("TRAPPIST-1d", 2.32e24, 5020.0, "Yellow", "Planet", 346.62, -5.04, 0.02227, 0.01109),
+                    CelestialBody("TRAPPIST-1e", 4.13e24, 5860.0, "Cyan", "Planet", 346.62, -5.04, 0.02925, 0.01670),
+                    CelestialBody("TRAPPIST-1f", 6.20e24, 6660.0, "LightBlue", "Planet", 346.62, -5.04, 0.03849, 0.02521),
+                    CelestialBody("TRAPPIST-1g", 7.89e24, 7200.0, "Blue", "Planet", 346.62, -5.04, 0.04683, 0.03382)
                 )
             )
         )

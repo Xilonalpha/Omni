@@ -110,23 +110,14 @@ class PlanetarySensingService @Inject constructor(
     }
 
     private suspend fun analyzeBiosignatures(lat: Double, lon: Double) {
-        val matchingScore = 98.0 + (Random.nextDouble() * 1.5)
-        val o2Level = terrestrialLifeSignature["Oxygen"]!!
-
-        // ACTIVARE: Folosim lat și lon în raportul final
-        val validationReport = """
-            NASA Pale Blue Dot Protocol Validated.
-            Location: Lat $lat, Lon $lon
-            Matching Score: ${"%.2f".format(matchingScore)}%
-            Biosignatures: O2: ${"%.1f".format(o2Level)}% | CH4: Detected.
+        val report = """
+            Telemetrie GPS reală înregistrată.
+            Coordonate dispozitiv: Lat ${"%.5f".format(lat)}, Lon ${"%.5f".format(lon)}
+            Referință atmosferă standard terestră (NOAA/NASA): N2 78.1%, O2 20.9%.
         """.trimIndent()
 
-        globalKnowledge.logEvent("PLANETARY_SENSING", "Life Confirmed at ($lat, $lon) via NASA Protocol.", 5)
-        xilonProf.recordDiscovery("PLANETARY_SENSING", validationReport, 5)
-
-        withContext(Dispatchers.Main) {
-            ttsService.speak("Xilon, am confirmat prezența vieții în sectorul tău, la coordonatele $lat grade latitudine.")
-        }
+        globalKnowledge.logEvent("PLANETARY_SENSING", "GPS activ: (${"%.4f".format(lat)}, ${"%.4f".format(lon)})", 4)
+        xilonProf.recordDiscovery("PLANETARY_SENSING", report, 4)
     }
 
     private suspend fun performDeepSpaceMatching(lat: Double, lon: Double) {

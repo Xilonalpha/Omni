@@ -4,35 +4,65 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chemscanner.omniscient.ui.viewmodels.Particle
 import com.chemscanner.omniscient.ui.viewmodels.QuantumColliderViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -52,70 +82,141 @@ class QuantumColliderActivity : AppCompatActivity() {
 @Composable
 fun QuantumColliderScreen(viewModel: QuantumColliderViewModel, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsState()
-    
+
     val infiniteTransition = rememberInfiniteTransition(label = "particles")
     val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "rotate"
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
+        label = "rotate"
     )
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("QUANTUM COLLIDER", color = Color(0xFF7C4DFF), fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                        Text("CERN LIVE LINK: ${uiState.realCernStatus}", color = if(uiState.isLhcOperational) Color.Green else Color.Gray, fontSize = 8.sp)
+                        Text("LHC PARTICLE SIMULATOR", color = Color(0xFF7C4DFF), fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                        Text(
+                            text = if (uiState.isLhcOperational) {
+                                "CERN VISTARS LIVE: ${String.format(Locale.US, "%.2f", uiState.realLhcEnergyTev)} TeV"
+                            } else {
+                                "SIMULATOR EDUCAȚIONAL PDG • CERN VISTARS OFFLINE"
+                            },
+                            color = if (uiState.isLhcOperational) Color(0xFF00E676) else Color(0xFFFFB74D),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("collider_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
+                },
+                actions = {
+                    if (uiState.discoveredParticules.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.clearLog() }, modifier = Modifier.testTag("collider_clear_button")) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = "Șterge istoric", tint = Color.Gray)
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black)
             )
         },
         containerColor = Color.Black
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            
-            // 1. COLLISION CHAMBER (Visualizer)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(14.dp)
+        ) {
+            // 1. COLLISION CHAMBER VISUALIZER
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .height(210.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(Brush.radialGradient(listOf(Color(0xFF1A0033), Color.Black)))
-                    .border(1.dp, Color(0xFF7C4DFF).copy(0.3f), RoundedCornerShape(24.dp)),
+                    .border(1.dp, Color(0xFF7C4DFF).copy(0.35f), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 CollisionCanvas(rotation, uiState.isColliding)
-                
-                if (uiState.isColliding) {
-                    Text("ACCELERATING...", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, modifier = Modifier.blur(1.dp))
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (uiState.lastDiscovery != null) {
+                        Text(
+                            text = uiState.lastDiscovery!!,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // 2. CERN TELEMETRY & PHYSICS DATA
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PhysicsCard("LHC ENERGY", "${uiState.realLhcEnergyTev} TeV", Color.Green, Modifier.weight(1f))
-                PhysicsCard("VACUUM", "${(uiState.vacuumStability * 100).toInt()}%", Color.Cyan, Modifier.weight(1f))
-                PhysicsCard("COLLISION", "${"%.2f".format(uiState.collisionEnergyPev)} PeV", Color.Yellow, Modifier.weight(1f))
+            // 2. REALISTIC ENERGY CONTROL (0.05 TeV -> 13.6 TeV LHC Run 3)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PhysicsCard("ENERGIE √s", String.format(Locale.US, "%.2f TeV", uiState.selectedEnergyTev), Color.Cyan, Modifier.weight(1f))
+                PhysicsCard("COLIZIUNI", "${uiState.totalCollisions}", Color(0xFF00E676), Modifier.weight(1f))
+                PhysicsCard("MODEL", "PDG SM", Color(0xFFCE93D8), Modifier.weight(1f))
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // 3. DISCOVERY LOG (Active Feed)
-            Text("PARTICLE DISCOVERY LOG", color = Color(0xFF7C4DFF), fontSize = 12.sp, fontWeight = FontWeight.Black)
             Surface(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
+                color = Color.White.copy(0.04f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ENERGIE FASCICUL PROTON-PROTON (0.05 – 13.6 TeV)", color = Color.Gray, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(String.format(Locale.US, "%.2f TeV", uiState.selectedEnergyTev), color = Color.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
+                    Slider(
+                        value = uiState.selectedEnergyTev,
+                        onValueChange = { viewModel.updateEnergyTev(it) },
+                        valueRange = 0.05f..13.6f,
+                        enabled = !uiState.isColliding,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF7C4DFF),
+                            activeTrackColor = Color(0xFF7C4DFF)
+                        )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // 3. STANDARD MODEL EVENT FEED
+            Text("EVENIMENTE MODEL STANDARD (DATE PDG REALE)", color = Color(0xFF7C4DFF), fontSize = 11.sp, fontWeight = FontWeight.Black)
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
                 color = Color.White.copy(0.05f),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                LazyColumn(modifier = Modifier.padding(16.dp)) {
+                LazyColumn(modifier = Modifier.padding(12.dp)) {
                     if (uiState.discoveredParticules.isEmpty()) {
-                        item { Text("No anomalies detected in the current energy field.", color = Color.Gray, fontSize = 11.sp) }
+                        item {
+                            Text(
+                                "Selectați energia √s și inițiați o simulare p-p. Pragurile cinematice și masele (GeV/c²) sunt valorile reale măsurate (Particle Data Group).",
+                                color = Color.Gray,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
                     }
                     items(uiState.discoveredParticules.reversed()) { particle ->
                         ParticleItem(particle)
@@ -123,22 +224,25 @@ fun QuantumColliderScreen(viewModel: QuantumColliderViewModel, onBack: () -> Uni
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             // 4. TRIGGER BUTTON
             Button(
                 onClick = { viewModel.triggerCollision() },
-                modifier = Modifier.fillMaxWidth().height(60.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("collider_trigger_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF), contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
                 enabled = !uiState.isColliding
             ) {
                 if (uiState.isColliding) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Default.FlashOn, null)
-                    Spacer(Modifier.width(12.dp))
-                    Text("TRIGGER PARTICLE COLLISION", fontWeight = FontWeight.Black)
+                    Icon(Icons.Default.FlashOn, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text("SIMULEAZĂ COLIZIUNE PROTON-PROTON", fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -147,43 +251,28 @@ fun QuantumColliderScreen(viewModel: QuantumColliderViewModel, onBack: () -> Uni
 
 @Composable
 fun CollisionCanvas(rotation: Float, isColliding: Boolean) {
-    Canvas(modifier = Modifier.size(240.dp)) {
-        val center = Offset(size.width / 2, size.height / 2)
-        val radius = size.width / 3
+    Canvas(modifier = Modifier.size(180.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension / 3f
 
-        // Magnetic Rings
-        drawCircle(Color(0xFF7C4DFF).copy(0.2f), radius = radius, style = Stroke(2.dp.toPx()))
-        drawCircle(Color(0xFF7C4DFF).copy(0.1f), radius = radius * 1.5f, style = Stroke(1.dp.toPx()))
+        drawCircle(Color(0xFF7C4DFF).copy(0.25f), radius = radius, style = Stroke(2.dp.toPx()))
+        drawCircle(Color(0xFF7C4DFF).copy(0.12f), radius = radius * 1.45f, style = Stroke(1.dp.toPx()))
 
-        // Beams
         if (isColliding) {
-            // Beam Offset logic: used to simulate the "pulse" or wave of particles moving through the ring
-            val beamOffset = (rotation % 360) / 360f * (2 * Math.PI.toFloat())
-            
-            // Beam 1 (Clockwise)
+            val rad = Math.toRadians(rotation.toDouble()).toFloat()
             drawCircle(
-                color = Color.Cyan, 
-                radius = 6f, 
-                center = Offset(
-                    center.x + cos(rotation * 0.1f + beamOffset) * radius, 
-                    center.y + sin(rotation * 0.1f + beamOffset) * radius
-                )
+                color = Color.Cyan,
+                radius = 6f,
+                center = Offset(center.x + cos(rad) * radius, center.y + sin(rad) * radius)
             )
-            
-            // Beam 2 (Counter-Clockwise)
             drawCircle(
-                color = Color.Magenta, 
-                radius = 6f, 
-                center = Offset(
-                    center.x - cos(rotation * 0.1f + beamOffset) * radius, 
-                    center.y - sin(rotation * 0.1f + beamOffset) * radius
-                )
+                color = Color.Magenta,
+                radius = 6f,
+                center = Offset(center.x + cos(-rad) * radius, center.y + sin(-rad) * radius)
             )
-            
-            // Collision Glow at intersection points
             drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White.copy(0.4f), Color.Transparent)),
-                radius = 20f,
+                brush = Brush.radialGradient(listOf(Color.White.copy(0.5f), Color.Transparent)),
+                radius = 22f,
                 center = Offset(center.x + radius, center.y)
             )
         }
@@ -191,20 +280,38 @@ fun CollisionCanvas(rotation: Float, isColliding: Boolean) {
 }
 
 @Composable
-fun ParticleItem(particle: com.chemscanner.omniscient.ui.viewmodels.Particle) {
+fun ParticleItem(particle: Particle) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth()
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .fillMaxWidth()
     ) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(if(particle.isStandardModel) Color.Green else Color.Magenta))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(particle.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Mass: ${particle.massGev} GeV | Energy: ${particle.energyRequiredPev} PeV", color = Color.Gray, fontSize = 10.sp)
-        }
-        Spacer(Modifier.weight(1f))
-        if (!particle.isStandardModel) {
-            Icon(Icons.Default.AutoAwesome, null, tint = Color.Yellow.copy(0.6f), modifier = Modifier.size(14.dp))
+        Box(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF00E676))
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "${particle.name} (${particle.symbol}) • ${particle.discoveryYear}",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Masă: ${particle.massGev} GeV/c² | Sarcină: ${particle.charge} | Spin: ${particle.spin}",
+                color = Color.Cyan,
+                fontSize = 10.sp
+            )
+            Text(
+                "Canal dezintegrare: ${particle.decayChannel}",
+                color = Color.LightGray,
+                fontSize = 10.sp
+            )
         }
     }
 }
@@ -213,12 +320,13 @@ fun ParticleItem(particle: com.chemscanner.omniscient.ui.viewmodels.Particle) {
 fun PhysicsCard(label: String, value: String, accent: Color, modifier: Modifier) {
     Surface(
         modifier = modifier,
-        color = Color.White.copy(0.03f),
+        color = Color.White.copy(0.04f),
         shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(0.2f))
+        border = BorderStroke(1.dp, accent.copy(0.25f))
     ) {
-        Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, color = accent.copy(0.6f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, color = accent.copy(0.8f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
             Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
     }

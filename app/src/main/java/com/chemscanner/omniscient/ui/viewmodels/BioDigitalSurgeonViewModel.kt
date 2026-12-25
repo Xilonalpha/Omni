@@ -3,144 +3,123 @@ package com.chemscanner.omniscient.ui.viewmodels
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.services.GeminiService
-import com.chemscanner.omniscient.marrow.services.LocalNeuralEngine
-import com.chemscanner.omniscient.marrow.services.TextToSpeechService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.pow
-import kotlin.math.sqrt
-import kotlin.random.Random
+import kotlin.math.hypot
 
-data class NanoSurgicalBot(val id: Int, val position: Offset)
-data class Pathogen(val id: Int, val position: Offset, val type: String)
+data class NanoSurgicalBot(val id: Int, val normPos: Offset)
+data class Pathogen(val id: Int, val normPos: Offset, val type: String, val label: String)
 
 data class BioDigitalSurgeonUiState(
     val nanobots: List<NanoSurgicalBot> = emptyList(),
     val pathogens: List<Pathogen> = emptyList(),
-    val cellIntegrity: Float = 1.0f,
-    val bioSyncLevel: Float = 0.8f,
-    val heartRate: Int = 72,
+    val neutralizedCount: Int = 0,
+    val totalInitialPathogens: Int = 6,
+    val cellIntegrity: Float = 0.40f,
     val isOperationActive: Boolean = false,
+    val isGeneratingReport: Boolean = false,
     val aiMedicalReport: String? = null
 )
 
+/**
+ * EDUCATIONAL IMMUNOLOGY & CELLULAR DEFENSE SIMULATION VIEWMODEL.
+ * Uses normalized (0..1, 0..1) viewport coordinates for exact tap-to-target alignment.
+ * Contains ZERO fake heart-rate sensors or fabricated patient medical diagnostics.
+ */
 @HiltViewModel
 class BioDigitalSurgeonViewModel @Inject constructor(
-    private val globalKnowledge: GlobalKnowledgeRepository,
-    private val geminiService: GeminiService,
-    private val localNeuralEngine: LocalNeuralEngine,
-    private val ttsService: TextToSpeechService
+    private val geminiService: GeminiService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BioDigitalSurgeonUiState())
     val uiState: StateFlow<BioDigitalSurgeonUiState> = _uiState.asStateFlow()
 
     init {
-        generatePathogens()
-        observeBioTelemetry()
+        resetSimulation()
     }
 
-    private fun observeBioTelemetry() {
-        // Link HUD to real-time biometrics from SCI-OS
-        viewModelScope.launch {
-            globalKnowledge.userVitality.collectLatest { vitality ->
-                val sync = (1.0f - (vitality.stressLevel / 100f)).coerceIn(0.1f, 1.0f)
-                _uiState.update { it.copy(
-                    bioSyncLevel = sync,
-                    heartRate = vitality.heartRate
-                )}
-                
-                // Real-world logic: High stress generates more "biological noise" (pathogens)
-                if (vitality.stressLevel > 70 && _uiState.value.pathogens.size < 3) {
-                    addStressPathogen()
-                }
-            }
-        }
-    }
-
-    private fun addStressPathogen() {
-        val newPathogen = Pathogen(
-            _uiState.value.pathogens.size + 100,
-            Offset(Random.nextFloat() * 1000f, Random.nextFloat() * 1500f),
-            "STRESS_TOXIN"
+    fun resetSimulation() {
+        val targets = listOf(
+            Pathogen(1, Offset(0.22f, 0.28f), "VIRUS", "Virion ARN"),
+            Pathogen(2, Offset(0.76f, 0.24f), "BACTERIA", "Staphylococcus"),
+            Pathogen(3, Offset(0.50f, 0.44f), "VIRUS", "Adenovirus"),
+            Pathogen(4, Offset(0.26f, 0.68f), "BACTERIA", "E. coli"),
+            Pathogen(5, Offset(0.74f, 0.64f), "TUMOR", "Celulă Atipică"),
+            Pathogen(6, Offset(0.48f, 0.78f), "VIRUS", "Retrovirus")
         )
-        _uiState.update { it.copy(pathogens = it.pathogens + newPathogen) }
+        _uiState.update {
+            BioDigitalSurgeonUiState(
+                pathogens = targets,
+                totalInitialPathogens = targets.size,
+                cellIntegrity = 0.40f
+            )
+        }
     }
 
-    private fun generatePathogens() {
-        val pathogens = List(5) { i ->
-            Pathogen(i, Offset(Random.nextFloat() * 1000f, Random.nextFloat() * 1500f), if (Random.nextBoolean()) "VIRUS" else "BACTERIA")
-        }
-        _uiState.update { it.copy(pathogens = pathogens) }
-    }
-
-    fun deployNanobots(offset: Offset) {
-        if (_uiState.value.bioSyncLevel < 0.3f) {
-            ttsService.speak("Sincronizare prea mică. Calmați-vă pentru a opera.")
-            return
-        }
-
+    /**
+     * Dispatches an immune/therapeutic vector directly to the tapped normalized coordinate (0..1, 0..1).
+     */
+    fun deployNanobots(normOffset: Offset) {
+        val clamped = Offset(normOffset.x.coerceIn(0.05f, 0.95f), normOffset.y.coerceIn(0.05f, 0.95f))
         viewModelScope.launch {
-            val newBot = NanoSurgicalBot(_uiState.value.nanobots.size, offset)
-            _uiState.update { it.copy(nanobots = it.nanobots + newBot, isOperationActive = true) }
-            
-            delay(400)
-            
-            // Logic: Find and neutralize the pathogen closest to the tap
-            val currentPathogens = _uiState.value.pathogens.toMutableList()
-            if (currentPathogens.isNotEmpty()) {
-                val closest = currentPathogens.minByOrNull { pathogen ->
-                    sqrt((pathogen.position.x - offset.x).toDouble().pow(2.0) + (pathogen.position.y - offset.y).toDouble().pow(2.0))
-                }
-                
-                closest?.let { target ->
-                    currentPathogens.remove(target)
-                    val newIntegrity = (_uiState.value.cellIntegrity + 0.08f).coerceAtMost(1.0f)
-                    _uiState.update { it.copy(pathogens = currentPathogens, cellIntegrity = newIntegrity) }
-                    
-                    if (currentPathogens.isEmpty()) {
-                        triggerMedicalSummary()
+            val newBot = NanoSurgicalBot(_uiState.value.nanobots.size + 1, clamped)
+            _uiState.update { it.copy(nanobots = (it.nanobots + newBot).takeLast(12), isOperationActive = true) }
+
+            delay(220)
+
+            val current = _uiState.value.pathogens.toMutableList()
+            val hit = current.minByOrNull { p ->
+                hypot((p.normPos.x - clamped.x).toDouble(), (p.normPos.y - clamped.y).toDouble())
+            }
+            if (hit != null) {
+                val dist = hypot((hit.normPos.x - clamped.x).toDouble(), (hit.normPos.y - clamped.y).toDouble())
+                // Accurate hit radius (~16% of viewport)
+                if (dist <= 0.16) {
+                    current.remove(hit)
+                    val neutralized = _uiState.value.totalInitialPathogens - current.size
+                    val integrity = (0.40f + 0.60f * (neutralized.toFloat() / _uiState.value.totalInitialPathogens)).coerceIn(0f, 1f)
+                    _uiState.update {
+                        it.copy(
+                            pathogens = current,
+                            neutralizedCount = neutralized,
+                            cellIntegrity = integrity,
+                            isOperationActive = current.isNotEmpty()
+                        )
+                    }
+                    if (current.isEmpty()) {
+                        requestEducationalSummary()
                     }
                 }
             }
         }
     }
 
-    private fun triggerMedicalSummary() {
+    fun requestEducationalSummary() {
         viewModelScope.launch {
-            _uiState.update { it.copy(aiMedicalReport = "Analizez bio-rezonanța post-intervenție...") }
-            
-            val hr = _uiState.value.heartRate
-            val sync = (_uiState.value.bioSyncLevel * 100).toInt()
-            
+            _uiState.update { it.copy(isGeneratingReport = true) }
+            val cleared = _uiState.value.neutralizedCount
+            val total = _uiState.value.totalInitialPathogens
             val prompt = """
-                Ești Ana Aslan 2.0, asistent chirurgical SCI-OS.
-                Status Pacient:
-                - Puls: $hr bpm
-                - Bio-Sincronizare: $sync%
-                - Integritate Celulară: 100% (Restaurată)
-                
-                Oferă un scurt diagnostic medical real și o recomandare pentru regenerare.
+                Ești imunolog și profesor de biologie celulară.
+                Într-o simulare educațională de apărare celulară, utilizatorul a neutralizat $cleared/$total ținte (viruși, bacterii și celule atipice).
+                Explică scurt în română (3-4 propoziții) cum acționează real în organismul uman macrofagele, limfocitele T citotoxice (CD8+) și nanovectorii lipidici (LNP) folosiți în medicina modernă.
+                (Menționează clar că este o explicație educațională, nu un diagnostic medical.)
             """.trimIndent()
-
-            val report = if (localNeuralEngine.isModelLoaded.value) {
-                localNeuralEngine.generateResponse(prompt)
-            } else {
-                geminiService.generateContent(prompt)
+            try {
+                val report = geminiService.generateContent(prompt, "IMMUNOLOGY EDUCATOR")
+                _uiState.update { it.copy(isGeneratingReport = false, aiMedicalReport = report) }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(isGeneratingReport = false, aiMedicalReport = "Eroare raport AI: ${e.message ?: "verifică rețeaua"}.")
+                }
             }
-
-            _uiState.update { it.copy(aiMedicalReport = report, isOperationActive = false) }
-            ttsService.speak(report)
-            globalKnowledge.logEvent("NANO_MED", "Surgical cleanup success. Health notarized in Akasha Ledger.", 4)
         }
     }
 }

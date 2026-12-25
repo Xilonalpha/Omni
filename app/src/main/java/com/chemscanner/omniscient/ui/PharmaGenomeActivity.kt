@@ -12,19 +12,22 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class PharmaGenomeActivity : AppCompatActivity() {
-    
+
     private val viewModel: PharmaGenomeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val pharmaState by viewModel.pharmaState.collectAsState()
-            
+            val isLoading by viewModel.isLoading.collectAsState()
+            val errorMessage by viewModel.errorMessage.collectAsState()
+
             PharmaGenomeScreen(
                 state = pharmaState,
-                onSearch = { query -> 
-                    viewModel.analyzeDrug(query)
-                }
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                onSearch = { query -> viewModel.analyzeDrug(query) },
+                onBack = { finish() }
             )
         }
     }

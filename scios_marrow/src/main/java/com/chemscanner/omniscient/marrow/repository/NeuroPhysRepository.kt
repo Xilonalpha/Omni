@@ -4,8 +4,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * SOVEREIGN NEUROPHYS REPOSITORY v3.0 (TRANSCENDENT EDITION)
- * REPAIRED: Added Sovereign Actuation for real-world IoT control.
+ * REAL IMU KINETIC & TREMOR LAB REPOSITORY v4.0.
+ * Grounded exclusively in physical Android Accelerometer & Gyroscope measurements.
  */
 @Singleton
 class NeuroPhysRepository @Inject constructor() {
@@ -21,25 +21,25 @@ class NeuroPhysRepository @Inject constructor() {
     fun getScenarios(): List<NeuroScenario> {
         return listOf(
             NeuroScenario(
-                id = "telekinetic_ball",
-                title = "Mental Levitation",
-                description = "Control a virtual ball's position using somatic Alpha waves.",
-                physicsConcept = "Newton's Second Law & Equilibrium",
+                id = "stability_balance",
+                title = "Nivelă 2D (Înclinare)",
+                description = "Menține bila în centrul țintei folosind senzorul gravitațional real al telefonului (Pitch/Roll).",
+                physicsConcept = "Vector Gravitațional g & Echilibru Static",
                 difficulty = 1
             ),
             NeuroScenario(
-                id = "electromagnetic_pulse",
-                title = "EM Pulse Generation",
-                description = "Focus mental energy to create a pulse that powers a virtual circuit.",
-                physicsConcept = "Electromagnetic Induction",
-                difficulty = 3
+                id = "tremor_analyzer",
+                title = "Analizor Micro-Tremor",
+                description = "Măsoară în timp real accelerația liniară RMS (m/s²) și viteza unghiulară a giroscopului (rad/s).",
+                physicsConcept = "Filtru Trece-Sus & Cinematics IMU",
+                difficulty = 2
             ),
             NeuroScenario(
-                id = "sovereign_actuation",
-                title = "WORLD COMMANDER",
-                description = "DIRECT ACTUATION: Trigger external IoT devices using Alpha-Resonance (0.99 threshold).",
-                physicsConcept = "Bio-Digital Signal Transduction",
-                difficulty = 5
+                id = "steadiness_hold",
+                title = "Test Stabilitate Fină",
+                description = "Ține dispozitivul nemișcat sub pragul de 0.25 m/s² RMS pentru a atinge 100% stabilitate.",
+                physicsConcept = "Amortizare Kinetică & Precizie Motorie",
+                difficulty = 3
             )
         )
     }

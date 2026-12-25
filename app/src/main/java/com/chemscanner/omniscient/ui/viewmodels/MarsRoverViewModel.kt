@@ -6,7 +6,11 @@ import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
 import com.chemscanner.omniscient.marrow.repository.SystemEvent
 import com.chemscanner.omniscient.marrow.services.MarsRoverService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,55 +40,53 @@ class MarsRoverViewModel @Inject constructor(
     val uiState: StateFlow<MarsRoverUiState> = _uiState.asStateFlow()
 
     init {
+        observeRoverPhotos()
         observeMartianTelemetry()
+        triggerManualSync()
     }
 
-    private fun observeMartianTelemetry() {
+    private fun observeRoverPhotos() {
         viewModelScope.launch {
-            globalKnowledge.events.collectLatest { allEvents ->
-                val marsEvents = allEvents.filter { it.module == "MARS_ROVER" || it.module == "MARTIAN_VISION" }
-                
-                // Extragem informațiile despre poze din evenimentele arhivare (XilonProf/Events)
-                // În mod normal am avea un Repository de date, dar aici folosim fluxul de evenimente "Marrow"
-                val newPhotos = marsEvents.mapNotNull { event ->
-                    if (event.description.contains("captured by")) {
-                        extractRoverPhoto(event.description, event.timestamp)
-                    } else null
-                }.distinctBy { it.imgUrl }.take(10)
-
+            marsRoverService.photos.collectLatest { records ->
+                val mapped = records.map { rec ->
+                    RoverPhoto(
+                        roverName = rec.roverName,
+                        imgUrl = rec.imgUrl,
+                        sol = rec.sol,
+                        earthDate = rec.earthDate,
+                        hash = rec.hash
+                    )
+                }
                 _uiState.update { state ->
                     state.copy(
-                        latestRoverImages = if (newPhotos.isNotEmpty()) newPhotos else state.latestRoverImages,
-                        martianEvents = marsEvents.reversed(),
-                        lastSyncTime = System.currentTimeMillis()
+                        latestRoverImages = mapped,
+                        lastSyncTime = if (mapped.isNotEmpty()) System.currentTimeMillis() else state.lastSyncTime
                     )
                 }
             }
         }
     }
 
-    fun triggerManualSync() {
+    private fun observeMartianTelemetry() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isSyncing = true) }
-            marsRoverService.startSyncing()
-            // Simulăm un delay de feedback vizual
-            kotlinx.coroutines.delay(2000)
-            _uiState.update { it.copy(isSyncing = false) }
+            globalKnowledge.events.collectLatest { allEvents ->
+                val marsEvents = allEvents.filter { it.module == "MARS_ROVER" || it.module == "MARTIAN_VISION" }
+                _uiState.update { state ->
+                    state.copy(martianEvents = marsEvents.reversed())
+                }
+            }
         }
     }
 
-    private fun extractRoverPhoto(description: String, timestamp: Long): RoverPhoto? {
-        return try {
-            // "New image captured by Perseverance on Sol 1234 (Earth Date: 2024-01-01). Source: http://..."
-            val name = description.substringAfter("by ").substringBefore(" on")
-            val sol = description.substringAfter("Sol ").substringBefore(" (").toInt()
-            val earthDate = description.substringAfter("Date: ").substringBefore(")")
-            val url = description.substringAfter("Source: ")
-            
-            // Folosim timestamp-ul pentru a genera un hash unic dacă URL-ul lipsește sau e identic
-            val photoHash = "img_${timestamp}_${name.hashCode()}"
-            
-            RoverPhoto(name, url, sol, earthDate, hash = photoHash)
-        } catch (e: Exception) { null }
+    fun triggerManualSync() {
+        if (_uiState.value.isSyncing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true) }
+            try {
+                marsRoverService.syncNow()
+            } finally {
+                _uiState.update { it.copy(isSyncing = false, lastSyncTime = System.currentTimeMillis()) }
+            }
+        }
     }
 }

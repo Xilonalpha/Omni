@@ -53,6 +53,7 @@ class CommandCenterActivity : AppCompatActivity() {
     @Inject lateinit var cernService: CernDataService
     @Inject lateinit var rubinService: VeraRubinAlertService
     @Inject lateinit var starlinkService: StarlinkMeshService
+    @Inject lateinit var tleTrackerService: TleTrackerService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,10 +61,10 @@ class CommandCenterActivity : AppCompatActivity() {
             setContent {
                 MaterialTheme {
                     CommandCenterScreen(
-                        globalKnowledge = globalKnowledge, 
-                        copernicusService = copernicusService, 
-                        sentinel2Service = sentinel2Service, 
-                        sciService = sciService, 
+                        globalKnowledge = globalKnowledge,
+                        copernicusService = copernicusService,
+                        sentinel2Service = sentinel2Service,
+                        sciService = sciService,
                         defenseService = defenseService,
                         chineseService = chineseService,
                         jwstService = jwstService,
@@ -71,7 +72,8 @@ class CommandCenterActivity : AppCompatActivity() {
                         dsnService = dsnService,
                         cernService = cernService,
                         rubinService = rubinService,
-                        starlinkService = starlinkService
+                        starlinkService = starlinkService,
+                        tleTrackerService = tleTrackerService
                     ) { finish() }
                 }
             }
@@ -97,6 +99,7 @@ fun CommandCenterScreen(
     cernService: CernDataService,
     rubinService: VeraRubinAlertService,
     starlinkService: StarlinkMeshService,
+    tleTrackerService: TleTrackerService,
     onBack: () -> Unit
 ) {
     val serviceState by globalKnowledge.serviceState.collectAsState(initial = ServiceState())
@@ -214,8 +217,11 @@ fun CommandCenterScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             val next = !serviceState.isDragonLinkActive
-                            globalKnowledge.updateServiceState(serviceState.copy(isDragonLinkActive = next))
-                            chineseService.updateServiceStatus(next)
+                            val updated = serviceState.copy(isDragonLinkActive = next)
+                            globalKnowledge.updateServiceState(updated)
+                            val anyOrbital = updated.isDragonLinkActive || updated.isKosmosLinkActive || updated.isGalileoLinkActive
+                            if (anyOrbital) tleTrackerService.startTracking()
+                            chineseService.updateServiceStatus(anyOrbital)
                         }
                     }
                 }
@@ -229,31 +235,39 @@ fun CommandCenterScreen(
                 }
 
                 // GLOBAL MILITARY & GOV NETWORKS
-                item { SectionLabel("GLOBAL MILITARY & GOV NETWORKS") }
+                item { SectionLabel("GLOBAL CONSTELLATION TLE TRACKERS (CELESTRAK)") }
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ToggleCard(
-                            title = "KOSMOS LINK",
-                            subtitle = "Russian Mil-Net",
+                            title = "KOSMOS / GLONASS",
+                            subtitle = "CelesTrak TLE Feed",
                             isActive = serviceState.isKosmosLinkActive,
                             icon = Icons.Default.Language,
                             color = Color(0xFFB0BEC5),
                             modifier = Modifier.weight(1f)
                         ) {
                             val next = !serviceState.isKosmosLinkActive
-                            globalKnowledge.updateServiceState(serviceState.copy(isKosmosLinkActive = next))
+                            val updated = serviceState.copy(isKosmosLinkActive = next)
+                            globalKnowledge.updateServiceState(updated)
+                            val anyOrbital = updated.isDragonLinkActive || updated.isKosmosLinkActive || updated.isGalileoLinkActive
+                            if (anyOrbital) tleTrackerService.startTracking()
+                            chineseService.updateServiceStatus(anyOrbital)
                         }
 
                         ToggleCard(
-                            title = "GALILEO PRS",
-                            subtitle = "European Secure-Net",
+                            title = "GALILEO / SENTINEL",
+                            subtitle = "CelesTrak ESA TLE Feed",
                             isActive = serviceState.isGalileoLinkActive,
                             icon = Icons.Default.GpsFixed,
                             color = Color(0xFF1976D2),
                             modifier = Modifier.weight(1f)
                         ) {
                             val next = !serviceState.isGalileoLinkActive
-                            globalKnowledge.updateServiceState(serviceState.copy(isGalileoLinkActive = next))
+                            val updated = serviceState.copy(isGalileoLinkActive = next)
+                            globalKnowledge.updateServiceState(updated)
+                            val anyOrbital = updated.isDragonLinkActive || updated.isKosmosLinkActive || updated.isGalileoLinkActive
+                            if (anyOrbital) tleTrackerService.startTracking()
+                            chineseService.updateServiceStatus(anyOrbital)
                         }
                     }
                 }
@@ -390,7 +404,7 @@ fun CommandCenterScreen(
                     ) { 
                         val next = !serviceState.isDsnActive
                         globalKnowledge.updateServiceState(serviceState.copy(isDsnActive = next))
-                        if (next) dsnService.startDsnMonitoring()
+                        if (next) dsnService.startDsnMonitoring() else dsnService.stopDsnMonitoring()
                     }
                 }
 
@@ -461,10 +475,13 @@ fun CommandCenterScreen(
                             chineseService.updateServiceStatus(allOn)
 
                             if (allOn) {
+                                tleTrackerService.startTracking()
                                 dsnService.startDsnMonitoring()
                                 cernService.startMonitoring()
                                 rubinService.startAlertStream()
                                 starlinkService.startMeshAnalysis()
+                            } else {
+                                dsnService.stopDsnMonitoring()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -529,13 +546,17 @@ fun VoidTelemetryPanel(data: VoidState) {
                 Text("VOID TELEMETRY: ${data.targetRegion.uppercase()}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
             Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                CommandTelemetryItem("DENSITY", "${"%.2e".format(data.matterDensity)}", Color.Cyan)
-                CommandTelemetryItem("TEMP", "${"%.4f".format(data.backgroundRadiationTemp)} K", Color.White)
-                CommandTelemetryItem("ENTROPY", "${(data.entropyLevel * 100).toInt()}%", if(data.entropyLevel > 0.9) Color.Red else Color.Green)
+            if (!data.isCoherent && data.matterDensity == 0.0) {
+                Text("NED API offline sau fără selecție activă.", color = Color.Gray, fontSize = 10.sp)
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    CommandTelemetryItem("DENSITY", "${"%.2e".format(data.matterDensity)}", Color.Cyan)
+                    CommandTelemetryItem("CMB TEMP", "${"%.4f".format(data.backgroundRadiationTemp)} K", Color.White)
+                    CommandTelemetryItem("REDSHIFT z", "${"%.4f".format(data.entropyLevel)}", Color.Green)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("PLANCK OMEGA_LAMBDA: ${(data.darkEnergyIntensity * 100).toInt()}%", color = Color.Magenta, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(8.dp))
-            Text("DARK ENERGY INTENSITY: ${(data.darkEnergyIntensity * 100).toInt()}%", color = Color.Magenta, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -716,8 +737,8 @@ fun GalacticTelemetryPanel(data: com.chemscanner.omniscient.marrow.repository.Ga
             Text("HUBBLE TARGET: ${data.lastHubbleTarget}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                CommandTelemetryItem("TESS CANDIDATES", data.tessExoplanetCandidates.toString(), Color.Cyan)
-                CommandTelemetryItem("COSMIC RAYS", "%.2f MeV".format(data.cosmicRayIntensity), Color.Magenta)
+                CommandTelemetryItem("TESS TOIs", if (data.tessExoplanetCandidates > 0) data.tessExoplanetCandidates.toString() else "OFFLINE", Color.Cyan)
+                CommandTelemetryItem("GOES PROTONS", "%.3f pfu".format(data.cosmicRayIntensity), Color.Magenta)
             }
         }
     }
@@ -771,10 +792,10 @@ fun CopernicusAndSentinelPanel(
 
             if (isCopernicusActive) {
                 Spacer(Modifier.height(12.dp))
-                Text("COPERNICUS (SENTINEL-5P):", color = Color.Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text("COPERNICUS CAMS (${cData.lastScanArea}):", color = Color.Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CommandTelemetryItem("AQI", "%.1f".format(cData.airQualityIndex), Color.White)
-                    CommandTelemetryItem("NDVI", "%.2f".format(cData.vegetationIndex), Color.Green)
+                    CommandTelemetryItem("EU AQI", "%.0f".format(cData.airQualityIndex), Color.White)
+                    CommandTelemetryItem("PM10", "%.1f µg/m³".format(cData.vegetationIndex), Color.Green)
                     CommandTelemetryItem("CH4", "%.0f ppb".format(cData.methaneConcentration), Color.Cyan)
                 }
             }

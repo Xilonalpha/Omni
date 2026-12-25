@@ -1,45 +1,60 @@
 package com.chemscanner.omniscient.ui
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chemscanner.omniscient.ui.viewmodels.ColonyShip
 import com.chemscanner.omniscient.ui.viewmodels.GalaxyMigrationViewModel
-import com.chemscanner.omniscient.marrow.utils.LanguageManager // FIXED IMPORT
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class GalaxyMigrationActivity : AppCompatActivity() {
 
     private val viewModel: GalaxyMigrationViewModel by viewModels()
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,92 +74,203 @@ fun GalaxyMigrationScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val selected = uiState.selectedDestination
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("GALACTIC MIGRATION HUB", color = Color(0xFF4FC3F7), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black)) },
+                title = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "INTERSTELLAR TRANSIT LAB",
+                            color = Color(0xFF4FC3F7),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                letterSpacing = 1.5.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        )
+                        Text(
+                            "RELATIVITATE RESTRÂNSĂ • EXOPLANETE NASA",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 9.sp
+                        )
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("galaxy_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi", tint = Color.White)
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Black)
             )
         },
         containerColor = Color.Black
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            
-            // FLEET OVERVIEW
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(200.dp),
-                color = Color.White.copy(0.05f),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4FC3F7).copy(0.3f))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Selected Mission Relativistic Summary
+            if (selected != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.White.copy(0.05f),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFF4FC3F7).copy(0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(selected.destination.uppercase(), color = Color(0xFF4FC3F7), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            "${"%.2f".format(selected.distanceLy)} ani-lumină • ${selected.sourceLabel}",
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TransitMetric("TIMP PĂMÂNT", "${"%.1f".format(selected.earthTimeYears)} ani", Color.White, Modifier.weight(1f))
+                            TransitMetric("TIMP BORD", "${"%.1f".format(selected.shipTimeYears)} ani", Color(0xFF69F0AE), Modifier.weight(1f))
+                            TransitMetric("LORENTZ γ", "%.3f".format(selected.lorentzGamma), Color.Cyan, Modifier.weight(1f))
+                        }
+                        TransitMetric(
+                            "ENERGIE CINETICĂ RELATIVISTĂ (E_k = (γ-1)mc²)",
+                            "${"%.2f".format(selected.kineticEnergyEj)} EJ  (~${"%.1f".format(selected.kineticEnergyEj / 600.0)} ani consum global Terra)",
+                            Color(0xFFFFD54F),
+                            Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // 2. Real Physics Sliders (Cruise Velocity β & Payload Mass)
+            Column {
+                Text(
+                    "VITEZĂ CROAZIERĂ: ${"%.2f".format(uiState.cruiseVelocityC)} c (${(uiState.cruiseVelocityC * 299792.458).toInt()} km/s)",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Slider(
+                    value = uiState.cruiseVelocityC,
+                    onValueChange = { viewModel.updateCruiseVelocity(it) },
+                    valueRange = 0.05f..0.90f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF4FC3F7), activeTrackColor = Color(0xFF4FC3F7)),
+                    modifier = Modifier.testTag("galaxy_velocity_slider")
+                )
+
+                Text(
+                    "MASĂ SONDĂ / NAVĂ: ${uiState.payloadMassTons.toInt()} tone metrice",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Slider(
+                    value = uiState.payloadMassTons,
+                    onValueChange = { viewModel.updatePayloadMass(it) },
+                    valueRange = 10f..10000f,
+                    colors = SliderDefaults.colors(thumbColor = Color.Cyan, activeTrackColor = Color.Cyan),
+                    modifier = Modifier.testTag("galaxy_mass_slider")
+                )
+            }
+
+            // 3. Real Exoplanet Targets List
+            Text("DESTINAȚII EXOPLANETARE REALE", color = Color.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            Text(uiState.dataSourceNote, color = Color.Gray, fontSize = 10.sp)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                uiState.activeShips.forEach { ship ->
+                    ShipCard(
+                        ship = ship,
+                        isSelected = ship.id == selected?.id,
+                        onSelect = { viewModel.selectDestination(ship) }
+                    )
+                }
+            }
+
+            // 4. AI Feasibility Analysis Button
+            Button(
+                onClick = { viewModel.generateExpansionDirective() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("galaxy_analyze_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4FC3F7), contentColor = Color.Black),
+                shape = RoundedCornerShape(12.dp),
+                enabled = !uiState.isAnalyzingExpansion && selected != null
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(Color(0xFF4FC3F7).copy(0.1f), radius = 300f, style = Stroke(1f))
-                        drawCircle(Color(0xFF4FC3F7).copy(0.05f), radius = 150f, style = Stroke(1f))
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("TOTAL COLONISTS", color = Color.Gray, fontSize = 10.sp)
-                        Text("${uiState.totalColonists}", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                        Text("SYSTEMS SYNC: ${(uiState.systemsConnectivity * 100).toInt()}%", color = Color.Green, fontSize = 10.sp)
-                    }
+                if (uiState.isAnalyzingExpansion) {
+                    CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Psychology, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text("ANALIZĂ FEZABILITATE MISIUNE AI", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
+            }
+
+            if (uiState.missionDirective != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.White.copy(0.05f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFF4FC3F7).copy(0.3f))
+                ) {
+                    Text(
+                        text = uiState.missionDirective!!,
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(16.dp)
+                    )
                 }
             }
 
             Spacer(Modifier.height(24.dp))
-            Text("ACTIVE COLONY SHIPS", color = Color.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(uiState.activeShips) { ship ->
-                    ShipCard(ship)
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            Button(
-                onClick = { viewModel.initiateCoordination() },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4FC3F7)),
-                shape = RoundedCornerShape(12.dp),
-                enabled = !uiState.isCoordinating
-            ) {
-                if (uiState.isCoordinating) {
-                    CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(24.dp))
-                } else {
-                    Icon(Icons.Default.Sync, null)
-                    Spacer(Modifier.width(12.dp))
-                    Text("COORDINATE FLEET", fontWeight = FontWeight.Black)
-                }
-            }
         }
     }
 }
 
 @Composable
-fun ShipCard(ship: com.chemscanner.omniscient.ui.viewmodels.ColonyShip) {
+private fun TransitMetric(label: String, value: String, accent: Color, modifier: Modifier) {
     Surface(
-        color = Color.White.copy(0.02f),
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.1f))
+        modifier = modifier,
+        color = Color.Black.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(ship.name, color = Color.White, fontWeight = FontWeight.Bold)
-                Text(ship.status, color = Color.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(label, color = Color.Gray, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(value, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+fun ShipCard(ship: ColonyShip, isSelected: Boolean, onSelect: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onSelect() },
+        color = if (isSelected) Color(0xFF4FC3F7).copy(0.14f) else Color.White.copy(0.03f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (isSelected) Color(0xFF4FC3F7) else Color.White.copy(0.1f))
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(ship.destination, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("${"%.2f".format(ship.distanceLy)} ani-lumină • ${ship.sourceLabel}", color = Color.Gray, fontSize = 10.sp)
             }
-            Text("DESTINATION: ${ship.destination}", color = Color.Gray, fontSize = 11.sp)
-            Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { ship.progress },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                color = Color(0xFF4FC3F7),
-                trackColor = Color.DarkGray
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${"%.1f".format(ship.shipTimeYears)} ani bord", color = Color(0xFF69F0AE), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text("${"%.1f".format(ship.earthTimeYears)} ani Terra", color = Color.Cyan, fontSize = 9.sp)
+            }
         }
     }
 }

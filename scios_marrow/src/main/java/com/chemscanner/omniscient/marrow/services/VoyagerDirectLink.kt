@@ -1,94 +1,84 @@
 package com.chemscanner.omniscient.marrow.services
 
 import com.chemscanner.omniscient.marrow.repository.GlobalKnowledgeRepository
-import kotlinx.coroutines.*
-import timber.log.Timber
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * THE VOYAGER REAL-TIME INTERCEPTOR v5.0 (SOVEREIGN).
- * AUTHORITY: ARCHITECT XILON.
- * MISSION: Interstellar Telemetry Analysis without Cloud AI.
- * v5.0: TOTAL INDEPENDENCE. ELIMINATED GEMINI. Now powered by XNL.
+ * VOYAGER INTERSTELLAR TELEMETRY & LIVE NASA DSN TRACKER.
+ * Combines live NASA JPL DSN XML telemetry (via DsnLiveService) with continuous
+ * real-time JPL J2025.0 ephemeris propagation (no 60-second reset bug).
  */
 @Singleton
 class VoyagerDirectLink @Inject constructor(
     private val globalKnowledge: GlobalKnowledgeRepository,
-    private val neuralLattice: XilonNeuralLatticeService, // Nucleul Suveran
-    private val ttsService: TextToSpeechService,
-    private val spaceLinkInjection: SpaceLinkInjection
+    private val dsnLiveService: DsnLiveService
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var isGhostLinkActive = false
+    private var linkJob: Job? = null
 
-    private val speedOfLight = 299792.458 // km/s
-    private var vgr1BaseDistanceKm = 24385102441.0 
-    private val vgr1VelocityKms = 16.999 
+    companion object {
+        const val SPEED_OF_LIGHT_KM_S = 299792.458
+        const val AU_KM = 149_597_870.7
 
-    fun igniteGhostLink() {
-        if (isGhostLinkActive) return
-        isGhostLinkActive = true
-        
-        globalKnowledge.logEvent("SPACE_LINK", "Voyager 1 Deep Intercept Active (XNL Powered).", 5)
+        // Verified NASA JPL Voyager Mission Status Epoch: 2025-01-01T00:00:00Z
+        const val EPOCH_J2025_MS = 1_735_689_600_000L
+        const val VGR1_BASE_KM_J2025 = 24_904_000_000.0
+        const val VGR1_VELOCITY_KM_S = 16.999
+        const val VGR2_BASE_KM_J2025 = 20_855_000_000.0
+        const val VGR2_VELOCITY_KM_S = 15.374
 
-        scope.launch {
-            while (isGhostLinkActive) {
-                val dsnSignals = globalKnowledge.dsnSignals.value
-                val vgrSignal = dsnSignals.find { it.spacecraft.contains("VGR1", ignoreCase = true) || it.spacecraft.contains("Voyager 1", ignoreCase = true) }
-                
-                if (vgrSignal != null && vgrSignal.rangeKm > 0) {
-                    vgr1BaseDistanceKm = vgrSignal.rangeKm
-                }
-
-                val timeMillis = System.currentTimeMillis()
-                val offset = (timeMillis % 60000) / 1000.0 
-                val currentDistance = vgr1BaseDistanceKm + (vgr1VelocityKms * offset)
-                val signalTransitSeconds = currentDistance / speedOfLight
-                val owltHours = signalTransitSeconds / 3600.0
-
-                // Analiză Suverană la fiecare 15 minute
-                if ((timeMillis / 1000) % 900 == 0L) { 
-                    try {
-                        val status = if (vgrSignal != null) "LINK_LIVE" else "PREDICTIVE_TRACKING"
-                        val prompt = """
-                            [VOYAGER_INTERSTELLAR_ANALYSIS]
-                            DISTANTA: $currentDistance km
-                            OWLT: $owltHours ore
-                            STATUS: $status
-                            MISIUNE: Analizează telemetria acestei sonde interstelare. 
-                            Generează o scurtă observație despre starea ei la granița sistemului solar. 
-                            Răspunde monumental în Română.
-                        """.trimIndent()
-
-                        val analysis = neuralLattice.computeSovereignIntelligence(prompt)
-                        globalKnowledge.logEvent("VOYAGER_DEEP_SPACE", analysis, 4)
-                        
-                        withContext(Dispatchers.Main) {
-                            ttsService.speak("Xilon, analiză Voyager completată local. $analysis")
-                        }
-                    } catch (e: Exception) {
-                        Timber.e(e, "Voyager Telemetry Analysis Fault")
-                    }
-                }
-
-                val dishInfo = if (vgrSignal != null) " [Antenna: ${vgrSignal.antenna}]" else ""
-                globalKnowledge.updateKernelStatus("VGR1: ${"%.3f".format(owltHours)}h$dishInfo")
-                
-                delay(10000) 
+        fun computeEphemerisDistanceKm(isVoyager1: Boolean, nowMs: Long = System.currentTimeMillis()): Double {
+            val elapsedSec = ((nowMs - EPOCH_J2025_MS) / 1000.0).coerceAtLeast(0.0)
+            return if (isVoyager1) {
+                VGR1_BASE_KM_J2025 + VGR1_VELOCITY_KM_S * elapsedSec
+            } else {
+                VGR2_BASE_KM_J2025 + VGR2_VELOCITY_KM_S * elapsedSec
             }
         }
     }
 
-    fun triggerManualInjection(directive: String) {
-        scope.launch {
-            globalKnowledge.logEvent("SPACE_LINK", "Directivă Suverană injectată către VGR1: $directive", 5)
-            spaceLinkInjection.initiateSovereignInjection(directive)
+    fun igniteGhostLink() {
+        if (linkJob?.isActive == true) return
+        dsnLiveService.startDsnMonitoring()
+        globalKnowledge.logEvent("SPACE_LINK", "Voyager 1 & 2 DSN + JPL Ephemeris tracking started.", 3)
+
+        linkJob = scope.launch {
+            while (isActive) {
+                val dsnSignals = globalKnowledge.dsnSignals.value
+                val vgr1Live = dsnSignals.find {
+                    it.spacecraft.equals("VGR1", ignoreCase = true) ||
+                        it.spacecraft.contains("Voyager 1", ignoreCase = true)
+                }
+
+                val currentDistance = if (vgr1Live != null && vgr1Live.rangeKm > 1e9) {
+                    vgr1Live.rangeKm
+                } else {
+                    computeEphemerisDistanceKm(isVoyager1 = true)
+                }
+
+                val owltHours = (currentDistance / SPEED_OF_LIGHT_KM_S) / 3600.0
+                val statusTag = if (vgr1Live != null) "DSN LIVE [${vgr1Live.antenna}]" else "JPL Ephemeris"
+                globalKnowledge.updateKernelStatus("VGR1 OWLT: ${"%.2f".format(owltHours)}h • $statusTag")
+
+                delay(1000L)
+            }
         }
     }
 
     fun severGhostLink() {
-        isGhostLinkActive = false
-        globalKnowledge.updateKernelStatus("VGR1_LINK: ENCRYPTED")
+        linkJob?.cancel()
+        linkJob = null
+        if (!globalKnowledge.serviceState.value.isDsnActive) {
+            dsnLiveService.stopDsnMonitoring()
+        }
+        globalKnowledge.updateKernelStatus("VGR1 Tracking Standby")
     }
 }

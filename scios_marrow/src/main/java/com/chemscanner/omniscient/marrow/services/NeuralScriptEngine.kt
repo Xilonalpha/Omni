@@ -54,8 +54,8 @@ class NeuralScriptEngine @Inject constructor(
 
         try {
             // Folosim Lattice-ul local în loc de Gemini
-            val directive = neuralLattice.getOrNull() ?.computeSovereignIntelligence(prompt)
-            processScriptLogic(directive)
+            val directive = neuralLattice.getOrNull()?.computeSovereignIntelligence(prompt)
+            directive?.let { processScriptLogic(it) }
         } catch (e: Exception) {
             Timber.e(e, "Sovereign Scripting Failed")
         }

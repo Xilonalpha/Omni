@@ -43,9 +43,6 @@ object DatabaseModule {
     fun provideToxicityDataDao(db: AppDatabase): ToxicityDataDao = db.toxicityDataDao()
 
     @Provides
-    fun provideMatchResultDao(db: AppDatabase): MatchResultDao = db.matchResultDao()
-
-    @Provides
     fun provideDiscoveredPlanetDao(db: AppDatabase): DiscoveredPlanetDao = db.discoveredPlanetDao()
 
     @Provides
@@ -56,9 +53,6 @@ object DatabaseModule {
 
     @Provides
     fun provideChatMessageDao(db: AppDatabase): ChatMessageDao = db.chatMessageDao()
-
-    @Provides
-    fun provideFootballDao(db: AppDatabase): FootballDao = db.footballDao()
 
     @Provides
     fun provideSystemEventDao(db: AppDatabase): SystemEventDao = db.systemEventDao()
